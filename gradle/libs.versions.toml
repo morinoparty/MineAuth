@@ -112,7 +112,7 @@ fukurou = { group = "com.github.morinoparty", name = "fukurou", version.ref = "f
 
 [plugins]
 run-paper = { id = "xyz.jpenilla.run-paper", version = "3.1.0" }
-resource-factory = { id = "xyz.jpenilla.resource-factory", version = "1.4.0" }
+resource-factory = { id = "xyz.jpenilla.resource-factory", version = "1.5.0" }
 shadow = { id = "com.gradleup.shadow", version = "9.6.1" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version = "2.4.21" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version = "2.4.21" }
