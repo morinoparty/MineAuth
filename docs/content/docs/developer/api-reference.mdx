@@ -43,6 +43,8 @@ The OpenAPI specification documents the following endpoint categories:
 | **Commons** | Server information endpoints (players, plugins) |
 | **Plugins** | Dynamically registered addon endpoints |
 
+`GET /api/v1/commons/server/players` returns online players only. Players hidden by a vanish plugin (any plugin that sets the `vanished` player metadata, such as EssentialsX, SuperVanish or PremiumVanish) are excluded. For the same reason, `GET /api/v1/plugins/mineauth/players/{player}` reports `"online": false` for vanished players.
+
 ## OpenAPI Specification
 
 You can retrieve the raw OpenAPI specification from your running server:

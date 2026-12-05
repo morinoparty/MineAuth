@@ -10,6 +10,7 @@ import party.morino.mineauth.api.annotations.PlayerParam
 import party.morino.mineauth.api.http.HttpError
 import party.morino.mineauth.api.http.HttpStatus
 import party.morino.mineauth.core.plugin.handler.data.PlayerActivityResponse
+import party.morino.mineauth.core.utils.PlayerUtils.isVanished
 import party.morino.mineauth.core.utils.coroutines.minecraft
 import kotlinx.coroutines.Dispatchers
 import java.time.Instant
@@ -42,7 +43,8 @@ class PlayerActivityHandler {
                 throw HttpError(HttpStatus.NOT_FOUND, "Player has never joined this server")
             }
             ActivitySnapshot(
-                online = player.isOnline,
+                // vanish中のプレイヤーはオフラインとして扱い、在席を外部に漏らさない
+                online = player.player?.takeUnless { it.isVanished() } != null,
                 firstPlayed = player.firstPlayed,
                 lastLogin = player.lastLogin,
                 lastSeen = player.lastSeen,

@@ -4,6 +4,7 @@ import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.binder.MeterBinder
 import org.bukkit.Bukkit
+import party.morino.mineauth.core.utils.PlayerUtils.isVanished
 
 /**
  * Minecraftサーバーのメトリクスを提供するMeterBinder
@@ -18,8 +19,9 @@ import org.bukkit.Bukkit
  */
 class MinecraftMetrics : MeterBinder {
     override fun bindTo(registry: MeterRegistry) {
-        // オンラインプレイヤー数
-        Gauge.builder("minecraft.players.online") { Bukkit.getOnlinePlayers().size }
+        // オンラインプレイヤー数（vanish中のプレイヤーは数えない）
+        // PaperのプレイヤーリストはCopyOnWriteArrayListなので、メインスレッド外でもイテレートできる
+        Gauge.builder("minecraft.players.online") { Bukkit.getOnlinePlayers().count { !it.isVanished() } }
             .description("Number of online players")
             .baseUnit("{player}")
             .register(registry)
