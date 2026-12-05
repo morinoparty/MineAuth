@@ -18,7 +18,8 @@ description: HTTP server, SSL, JWT, and OAuth configuration
       "privateKeyPassword": "password"
     },
     "emailFormat": "<uuid>+<username>@example.com",  // Optional
-    "pictureFormat": "https://crafthead.net/avatar/<uuid>"  // Optional
+    "pictureFormat": "https://crafthead.net/avatar/<uuid>",  // Optional
+    "accessLog": false  // Optional
   },
   "jwt": {
     "realm": "example.com",
@@ -42,6 +43,7 @@ description: HTTP server, SSL, JWT, and OAuth configuration
 | `ssl` | object | No | SSL configuration (optional) |
 | `emailFormat` | string | No | Email address format for OIDC email scope. Supports `<uuid>` and `<username>` placeholders |
 | `pictureFormat` | string | No | Avatar image URL format for the OIDC `picture` claim. Supports `<uuid>` and `<username>` placeholders. Defaults to `https://crafthead.net/avatar/<uuid>` |
+| `accessLog` | boolean | No | Whether to write one log line per HTTP request (for example `HTTP GET /api/v1/commons/server/players - 200 OK [15ms]`). Requests to `/assets`, `/health` and `/metrics`, and rate-limited `429` responses, are never logged. Defaults to `false` |
 
 ### Base URL Requirements
 

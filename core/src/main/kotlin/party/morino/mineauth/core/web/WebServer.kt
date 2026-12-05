@@ -125,8 +125,11 @@ internal fun Application.module() {
     }
 
     // HTTPリクエスト/レスポンスのロギング（流量制限の429などを除外する設定はAccessLog.ktを参照）
-    install(CallLogging) {
-        configureAccessLog()
+    // config.jsonのserver.accessLogがtrueの場合のみ有効にする
+    if (mineAuthConfig.server.accessLog) {
+        install(CallLogging) {
+            configureAccessLog()
+        }
     }
 
     // Micrometerメトリクス
