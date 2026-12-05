@@ -57,6 +57,36 @@ Each exporter in the `exporters` array supports:
 - `GRPC` uses port `4317` and no path (e.g., `https://otlp-gateway...:4317`)
 - `HTTP` uses port `4318` and the SDK does **not** append a path automatically — `endpoint` must include the full signal-specific path: `/v1/traces` for traces (e.g., `https://otlp-gateway...:4318/v1/traces`) and `/v1/metrics` for metrics (e.g., `https://otlp-gateway...:4318/v1/metrics`)
 
+### Example: Authenticated OTLP/HTTP Gateway
+
+Use this form to send traces to a collector that is only reachable over HTTPS and requires a bearer token, for example from a server outside the collector's network.
+
+```json5
+{
+  "observability": {
+    "enabled": true,
+    "serviceName": "mineauth",
+    "serviceNamespace": "minecraft",
+    // HTTP uses one endpoint for both traces and metrics, so send traces only
+    // and let Prometheus scrape /metrics instead
+    "otlpMetricsEnabled": false,
+    "exporters": [
+      {
+        "protocol": "HTTP",
+        "endpoint": "https://otel.example.com/v1/traces",
+        "headers": {
+          "Authorization": "Bearer <TOKEN>"
+        }
+      }
+    ]
+  }
+}
+```
+
+- Replace `<TOKEN>` with the token issued by the collector. MineAuth does not read the token from an environment variable, so it is stored in `config.json` in plain text. Do not commit `config.json` to version control.
+- Each exporter uses the same `endpoint` for traces and metrics. With `HTTP`, an endpoint ending in `/v1/traces` cannot receive metrics, so keep `otlpMetricsEnabled` set to `false`.
+- MineAuth does not export logs over OTLP. Collect server logs with a separate agent if you need them in your log backend.
+
 ## Endpoints
 
 ### Health Check
