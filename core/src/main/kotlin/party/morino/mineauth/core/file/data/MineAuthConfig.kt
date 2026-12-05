@@ -56,7 +56,11 @@ data class ServerConfig(
     // OIDC picture クレーム用フォーマット（UserInfoとID Tokenの両方で使用）
     // プレースホルダー: <uuid>, <username>
     // 例: "https://crafthead.net/avatar/<uuid>"
-    val pictureFormat: String = DEFAULT_PICTURE_FORMAT
+    val pictureFormat: String = DEFAULT_PICTURE_FORMAT,
+
+    // HTTPアクセスログ（1リクエストごとに1行）を出力するかどうか
+    // リクエストが多いとサーバーのコンソールが埋まるため、既定では出力しない
+    val accessLog: Boolean = false
 ) {
     companion object {
         // Crafthead API - Minecraftスキンからアバター画像を取得する（従来の固定値と同じURL）
