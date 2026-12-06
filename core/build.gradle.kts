@@ -125,15 +125,6 @@ fun isBundled(
         // スナップショット版はMaven Centralにない
         version.endsWith("-SNAPSHOT")
 
-// runtimeClasspathのうち同梱しない外部依存（KMPは解決済みの -jvm アーティファクトになる）
-val runtimeLibraries =
-    configurations.runtimeClasspath.map { configuration ->
-        configuration.incoming.artifacts.artifacts
-            .mapNotNull { it.id.componentIdentifier as? ModuleComponentIdentifier }
-            .filterNot { isBundled(it.group, it.module, it.version) }
-            .map { "${it.group}:${it.module}:${it.version}" }
-            .distinct()
-    }
 
 // 認可画面（React + Chlorophyll）のフロントエンド
 val frontendDir = layout.projectDirectory.dir("src/main/frontend")
@@ -273,6 +264,39 @@ val manualLibraries =
         add(libs.mysql.connector.asString())
     }
 
+// plugin.yml の libraries を求めるための解決用設定。
+// runtimeClasspath は compileOnly の Exposed などを含まないため、そこだけで版を決めると推移的依存の版がずれる
+// （例: Ktor 経由の kotlinx-datetime 0.6.2 が直接指定され、Exposed が要求する 0.7.x より優先されて NoSuchMethodError になる）。
+// runtimeClasspath の宣言に manualLibraries を加えて一緒に解決し、Paper に渡す版をそろえる
+val paperLibraries: Configuration by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    // implementation / runtimeOnly の宣言を引き継ぐ（runtimeClasspath と同じ入力にする）
+    extendsFrom(configurations.implementation.get(), configurations.runtimeOnly.get())
+    // KMP の -jvm 版を選ばせるため、runtimeClasspath の属性をそのまま写す
+    val source = configurations.runtimeClasspath.get().attributes
+    attributes {
+        source.keySet().forEach { key ->
+            @Suppress("UNCHECKED_CAST")
+            attribute(key as Attribute<Any>, source.getAttribute(key)!!)
+        }
+    }
+}
+
+dependencies {
+    manualLibraries.forEach { paperLibraries(it) }
+}
+
+// 同梱しない外部依存（KMPは解決済みの -jvm アーティファクトになる）
+val runtimeLibraries =
+    paperLibraries.incoming.artifacts.resolvedArtifacts.map { artifacts ->
+        artifacts
+            .mapNotNull { it.id.componentIdentifier as? ModuleComponentIdentifier }
+            .filterNot { isBundled(it.group, it.module, it.version) }
+            .map { "${it.group}:${it.module}:${it.version}" }
+            .distinct()
+    }
+
 sourceSets.main {
     resourceFactory {
         bukkitPluginYaml {
@@ -281,12 +305,8 @@ sourceSets.main {
             website = "https://github.com/morinoparty/MineAuth"
             main = "$group.mineauth.core.MineAuth"
             apiVersion = "1.20"
-            libraries.set(
-                runtimeLibraries.map { runtime ->
-                    // 手動で指定したもの（compileOnlyの依存やMySQLドライバ）を優先し、同じモジュールは重複させない
-                    (manualLibraries + runtime).distinctBy { it.substringBeforeLast(':') }
-                },
-            )
+            // manualLibraries も paperLibraries で一緒に解決済みのため、解決後の版だけを渡す
+            libraries.set(runtimeLibraries)
             // オフラインプレイヤーの権限評価に必須のため、ハード依存にする
             depend = listOf("LuckPerms")
         }
