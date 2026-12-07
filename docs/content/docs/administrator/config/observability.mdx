@@ -24,7 +24,12 @@ MineAuth supports observability features including distributed tracing with Open
     "metricsEnabled": true,
     "healthEnabled": true,
     "otlpMetricsEnabled": true,
-    "metricExportIntervalSeconds": 60
+    "metricExportIntervalSeconds": 60,
+    "tracingExcludedPaths": [
+      "/api/v1/commons/server/players",
+      "/.well-known/jwks.json",
+      "/.well-known/openid-configuration"
+    ]
   }
 }
 ```
@@ -41,6 +46,7 @@ MineAuth supports observability features including distributed tracing with Open
 | `healthEnabled` | boolean | `true` | Enable `/health` endpoint |
 | `otlpMetricsEnabled` | boolean | `true` | Export metrics via OTLP (only when `enabled` is `true`) |
 | `metricExportIntervalSeconds` | number | `60` | Interval for periodic OTLP metric export |
+| `tracingExcludedPaths` | array | `["/api/v1/commons/server/players", "/.well-known/jwks.json", "/.well-known/openid-configuration"]` | Request paths that are not traced. See [Excluding Paths from Tracing](#excluding-paths-from-tracing) |
 
 ### Exporter Configuration
 
@@ -56,6 +62,15 @@ Each exporter in the `exporters` array supports:
 
 - `GRPC` uses port `4317` and no path (e.g., `https://otlp-gateway...:4317`)
 - `HTTP` uses port `4318` and the SDK does **not** append a path automatically — `endpoint` must include the full signal-specific path: `/v1/traces` for traces (e.g., `https://otlp-gateway...:4318/v1/traces`) and `/v1/metrics` for metrics (e.g., `https://otlp-gateway...:4318/v1/metrics`)
+
+### Excluding Paths from Tracing
+
+Endpoints that clients poll frequently can make up most of the exported traces. MineAuth does not record a trace for an HTTP request whose path matches an entry in `tracingExcludedPaths`.
+
+- Paths are compared exactly against the request path, before any route templating. A trailing `/` is ignored. Query strings are not part of the path.
+- The whole trace is dropped, including database and other spans created while handling the request.
+- A `traceparent` header sent by the client does not override the exclusion.
+- To trace every request, set `tracingExcludedPaths` to `[]`.
 
 ### Example: Authenticated OTLP/HTTP Gateway
 

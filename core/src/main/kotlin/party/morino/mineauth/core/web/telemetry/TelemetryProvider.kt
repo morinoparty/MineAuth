@@ -23,6 +23,7 @@ import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.SpanProcessor
 import io.opentelemetry.sdk.trace.export.BatchSpanProcessor
 import io.opentelemetry.sdk.trace.export.SpanExporter
+import io.opentelemetry.sdk.trace.samplers.Sampler
 import io.opentelemetry.semconv.ServiceAttributes
 import org.bukkit.Bukkit
 import org.koin.core.component.KoinComponent
@@ -105,6 +106,8 @@ object TelemetryProvider : KoinComponent {
         val tracerProviderBuilder = SdkTracerProvider.builder()
             .addSpanProcessor(sanitizingProcessor)
             .setResource(resource)
+            // 頻繁にポーリングされるパスのトレースを落とす（それ以外はSDK既定のparentBased(alwaysOn)と同じ）
+            .setSampler(PathExcludingSampler(config.tracingExcludedPaths, Sampler.parentBased(Sampler.alwaysOn())))
 
         // 各エクスポーターを追加（複数バックエンドへの送信をサポート）
         config.exporters.forEach { exporterConfig ->
