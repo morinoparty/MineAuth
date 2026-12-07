@@ -132,8 +132,21 @@ data class ObservabilityConfig(
     val metricExportIntervalSeconds: Long = 60,
 
     // service.namespaceリソース属性（複数サーバー運用時の論理グループ名）
-    val serviceNamespace: String = "minecraft"
-)
+    val serviceNamespace: String = "minecraft",
+
+    // トレースを記録しないリクエストパス（完全一致）
+    // 頻繁にポーリングされ、トレースの大半を占めるエンドポイントを既定で除外する
+    val tracingExcludedPaths: List<String> = DEFAULT_TRACING_EXCLUDED_PATHS
+) {
+    companion object {
+        // オンラインプレイヤー一覧・JWKs・OIDC Discoveryは外部から定期的に取得される
+        val DEFAULT_TRACING_EXCLUDED_PATHS = listOf(
+            "/api/v1/commons/server/players",
+            "/.well-known/jwks.json",
+            "/.well-known/openid-configuration",
+        )
+    }
+}
 
 /**
  * OTLPエクスポーター設定
