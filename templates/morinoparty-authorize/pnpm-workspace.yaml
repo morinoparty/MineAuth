@@ -1,4 +1,5 @@
-# esbuild（Panda CSS が設定ファイルの読み込みに使う）はプラットフォーム別の optional dependency で
-# バイナリを入れるため、postinstall スクリプトを走らせなくても動く
+# esbuild（Panda CSS が設定ファイルの読み込みに使う）と @parcel/watcher（Panda 2 のファイル監視）は
+# プラットフォーム別の optional dependency でバイナリを入れるため、postinstall スクリプトを走らせなくても動く
 allowBuilds:
+  '@parcel/watcher': false
   esbuild: false
