@@ -3,6 +3,7 @@ package party.morino.mineauth.core.file.load.config
 import arrow.core.getOrElse
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.jsonObject
 import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import party.morino.mineauth.core.utils.json
@@ -40,13 +41,14 @@ class ConfigLoader : AbstractConfigLoader() {
             configFile.writeText(json.encodeToString(defaultConfig))
         }
 
-        val decodedConfig: MineAuthConfig = decodeConfig(configFile.readText())
+        val configText = configFile.readText()
+        val decodedConfig: MineAuthConfig = decodeConfig(configText)
         // Koinへ登録する前に検証し、不正なissuerを公開しない
         // ここで失敗するとKoinには以前の設定が残り、/mineauth reload はその設定でHTTPサーバーを再開する
         checkBaseUrl(decodedConfig.server)
         checkSession(decodedConfig)
 
-        val config: MineAuthConfig = decodedConfig
+        val config: MineAuthConfig = persistGeneratedKeyId(configText, decodedConfig)
         // 初回のリクエストまで遅らせず、読み込みのたびにtrustedProxiesの誤りを警告するためここで作る
         val rateLimits = OAuthRateLimits(
             config.rateLimit,
@@ -105,6 +107,29 @@ class ConfigLoader : AbstractConfigLoader() {
         if (config.database is DatabaseConfig.SQLite) {
             plugin.logger.info("session.enabled is true with SQLite, so remembered accounts are not shared with other servers.")
         }
+    }
+
+    /**
+     * jwt.keyId が config.json に無い場合、生成した値をファイルへ書き戻す
+     *
+     * keyId は省略すると読み込みのたびにランダムに作られる。保存しないと /mineauth reload や再起動のたびに
+     * JWKS の kid が変わり、発行済みのトークンを検証できなくなる
+     *
+     * @param configText 読み込んだ config.json の内容
+     * @param config 読み込んだ設定
+     * @return 設定（書き戻した場合も内容は同じ）
+     */
+    private fun persistGeneratedKeyId(configText: String, config: MineAuthConfig): MineAuthConfig {
+        val hasKeyId = runCatching {
+            json.parseToJsonElement(configText).jsonObject["jwt"]?.jsonObject?.containsKey("keyId") == true
+        }.getOrDefault(true)
+        if (hasKeyId) return config
+
+        plugin.logger.info("jwt.keyId is not set. Saving the generated one to config.json.")
+        // 書き戻しで未知のキーや書式が失われるため、元のファイルを退避しておく
+        configFile.copyTo(configFile.resolveSibling("${configFile.name}.bak"), overwrite = true)
+        configFile.writeText(json.encodeToString(config))
+        return config
     }
 
     /**
