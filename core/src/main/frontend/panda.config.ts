@@ -20,22 +20,28 @@ export default defineConfig({
   exclude: [],
   jsxFramework: "react",
   outdir: "styled-system",
-  hooks: {
-    // プリセットを合成した後の設定から、使わないレシピと umi パレットのトークンを取り除く
-    "config:resolved": ({ config, utils }) => {
-      const unused = [
-        "theme.tokens.colors.umi",
-        "theme.semanticTokens.colors.umi",
-        ...Object.keys(config.theme?.recipes ?? {})
-          .filter((name) => !USED_RECIPES.includes(name))
-          .map((name) => `theme.recipes.${name}`),
-        ...Object.keys(config.theme?.slotRecipes ?? {})
-          .filter((name) => !USED_SLOT_RECIPES.includes(name))
-          .map((name) => `theme.slotRecipes.${name}`),
-      ];
-      return utils.omit(config, unused) as typeof config;
+  // Panda 2 ではルートの hooks が廃止されたので、ローカルのプラグインとして登録する
+  plugins: [
+    {
+      name: "local",
+      hooks: {
+        // プリセットを合成した後の設定から、使わないレシピと umi パレットのトークンを取り除く
+        "config:resolved": ({ config, utils }) => {
+          const unused = [
+            "theme.tokens.colors.umi",
+            "theme.semanticTokens.colors.umi",
+            ...Object.keys(config.theme?.recipes ?? {})
+              .filter((name) => !USED_RECIPES.includes(name))
+              .map((name) => `theme.recipes.${name}`),
+            ...Object.keys(config.theme?.slotRecipes ?? {})
+              .filter((name) => !USED_SLOT_RECIPES.includes(name))
+              .map((name) => `theme.slotRecipes.${name}`),
+          ];
+          return utils.omit(config, unused) as typeof config;
+        },
+      },
     },
-  },
+  ],
   globalCss: {
     html: {
       // プリセットの globalCss.html はここの html で丸ごと上書きされるため、フォントスタックを明示する
