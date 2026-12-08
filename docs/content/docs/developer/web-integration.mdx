@@ -17,8 +17,8 @@ sequenceDiagram
     participant MineAuth
     User->>Website: Click Login
     Website->>MineAuth: Authorization Request
-    MineAuth->>User: Show Login Form
-    User->>MineAuth: Enter Credentials
+    MineAuth->>User: Show Sign-in Page
+    User->>MineAuth: Sign In with Passkey or In-game Approval
     MineAuth->>Website: Authorization Code
     Website->>MineAuth: Token Request
     MineAuth->>Website: Access Token + ID Token

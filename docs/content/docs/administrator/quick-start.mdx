@@ -13,27 +13,17 @@ This guide explains the basic setup flow from MineAuth installation to OAuth cli
 
 ## Step 1: Player Registration
 
-Players need to register before using OAuth authentication. Execute the following command in-game:
+Players sign in with a passkey. Each player registers one by running the following command in game and following the link that it shows.
 
 ```
 /ma register
 ```
 
-A password will be automatically generated and displayed. This password is used for resource owner password credentials (ROPC) authentication.
+Players can also sign in without a passkey by approving the sign-in in game with `/ma approve <code>`. See [Signing In](/docs/administrator/player-sign-in) for the steps, and [Passkeys](/docs/administrator/config/passkey) for the server settings. Passkeys require `server.baseUrl` to use https with a domain name.
 
-:::warning[Important]
-The displayed password is only shown once. Please copy and store it in a safe place.
+:::warning[Upgrading from a version with player passwords]
+Player passwords are deleted when the new version starts, and `/ma change` is removed. See [Upgrading from Player Passwords](/docs/administrator/config/passkey#upgrading-from-player-passwords) before you upgrade.
 :::
-
-### Changing Password
-
-If you need to change your password:
-
-```
-/ma change
-```
-
-A new password will be generated.
 
 ## Step 2: Create OAuth Client
 
@@ -148,8 +138,11 @@ Regenerating the secret will invalidate the old secret. Please update your appli
 
 | Command | Permission | Description |
 |---------|------------|-------------|
-| `/ma register` | - | Register as a new user |
-| `/ma change` | - | Change password |
+| `/ma register` | - | Get a link and a code to register a passkey |
+| `/ma approve <code>` | - | Approve a sign-in shown on the authorization page |
+| `/ma passkey list` | - | List your passkeys |
+| `/ma passkey remove <id>` | - | Remove one of your passkeys |
+| `/ma passkey reset` | - | Remove all of your passkeys |
 | `/ma client create` | `mineauth.client.create` | Create OAuth client |
 | `/ma client list` | `mineauth.client.list` | List clients |
 | `/ma client info <id>` | `mineauth.client.info` | View client details |

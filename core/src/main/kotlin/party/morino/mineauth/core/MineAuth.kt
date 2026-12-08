@@ -24,6 +24,8 @@ import party.morino.mineauth.core.plugin.handler.PlayerActivityHandler
 import party.morino.mineauth.core.plugin.pluginModule
 import party.morino.mineauth.core.database.DatabaseConnector
 import party.morino.mineauth.core.commands.OAuthClientCommand
+import party.morino.mineauth.core.commands.ApproveCommand
+import party.morino.mineauth.core.commands.PasskeyCommand
 import party.morino.mineauth.core.commands.RegisterCommand
 import party.morino.mineauth.core.commands.ReloadCommand
 import party.morino.mineauth.core.commands.ServiceAccountCommand
@@ -171,6 +173,8 @@ open class MineAuth: SuspendingJavaPlugin() {
         with(annotationParser) {
             parse(
                 RegisterCommand(),
+                PasskeyCommand(),
+                ApproveCommand(),
                 ReloadCommand(),
                 OAuthClientCommand(),
                 ServiceAccountCommand(),

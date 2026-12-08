@@ -9,7 +9,6 @@ import party.morino.mineauth.core.web.router.auth.oauth.ClientAuthFailure
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Logger
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -34,17 +33,14 @@ class OAuthRateLimits(
     private val tokenRequestsPerIp = limiterOf(config.tokenRequestsPerMinutePerIp)
     private val tokenRequestsPerClient = limiterOf(config.tokenRequestsPerMinutePerClient)
     private val loginAttemptsPerIp = limiterOf(config.loginAttemptsPerMinutePerIp)
+    private val sessionActionsPerIp = limiterOf(config.sessionActionsPerMinutePerIp)
 
     private val clientAuthFailuresPerIp =
         backoffOf(CLIENT_AUTH_FREE_FAILURES, CLIENT_AUTH_MAX_DELAY, CLIENT_AUTH_IDLE_EXPIRY)
     private val loginFailuresPerIp =
         backoffOf(LOGIN_IP_FREE_FAILURES, LOGIN_IP_MAX_DELAY, LOGIN_IP_IDLE_EXPIRY)
-    private val loginFailuresPerUsername =
-        backoffOf(LOGIN_USERNAME_FREE_FAILURES, LOGIN_USERNAME_MAX_DELAY, LOGIN_USERNAME_IDLE_EXPIRY)
-
-    // ユーザー名のブロックを適用しない、ログインに成功したことのある接続元とユーザー名の組
-    private val knownLoginSources =
-        if (config.enabled) KnownLoginSources(KNOWN_LOGIN_SOURCE_RETENTION, clock) else null
+    private val sessionFailuresPerIp =
+        backoffOf(SESSION_FREE_FAILURES, SESSION_MAX_DELAY, SESSION_IDLE_EXPIRY)
 
     // 設定の誤りを1回の読み込みにつき1度だけ知らせるためのフラグ（リクエストごとに出すとログが溢れる）
     private val untrustedForwarderWarned = AtomicBoolean(false)
@@ -140,29 +136,16 @@ class OAuthRateLimits(
     }
 
     /**
-     * パスワードログインの試行を確認して数える
+     * passkeyでのログイン・ゲーム内承認・passkeyの登録の試行を確認して数える
      *
      * 読み取りだけのバックオフを先に確認し、評価しない試行で回数のバケットを減らさないようにする。
-     * 両方のバックオフに掛かっている場合は、片方が解除されても再試行できないので長い方の時間を返す
-     *
-     * ユーザー名のバックオフは、そのユーザー名でログインに成功したことのある接続元を除く全ての接続元に適用する。
-     * プレイヤー名は公開情報なので、全員に適用すると、ブロックが切れるたびに1回失敗するだけで本人を締め出し続けられる。
-     * 成功の記録は正しいパスワードを知っている人にしか作れないので、接続元を次々に変えてもブロックは迂回できない。
-     * 除外された接続元も、IPごとのバックオフと試行回数のバケットには従い、失敗すればユーザー名とIPの両方に数えられる
+     * プレイヤー名は公開情報なので、ユーザー名ごとには数えない（名前を指定して失敗を重ねるだけで本人を締め出せてしまうため）
      *
      * @param ip クライアントのキー
-     * @param username リクエストで提示されたユーザー名
      * @return 評価してよい場合はRight、制限中の場合はLeft
      */
-    fun acquireLoginAttempt(ip: ClientIpKey, username: String): Either<RateLimited, Unit> {
-        // 以前にこのユーザー名でログインに成功した接続元には、ユーザー名のブロックを適用しない
-        val knownSource = knownLoginSources?.isKnown(ip, username) ?: false
-        val usernameBackoffSeconds =
-            if (knownSource) null else loginFailuresPerUsername?.retryAfterSeconds(RateLimitKeys.username(username))
-        val backoffSeconds = listOfNotNull(
-            loginFailuresPerIp?.retryAfterSeconds(ip.value),
-            usernameBackoffSeconds
-        ).maxOrNull()
+    fun acquireLoginAttempt(ip: ClientIpKey): Either<RateLimited, Unit> {
+        val backoffSeconds = loginFailuresPerIp?.retryAfterSeconds(ip.value)
         return if (backoffSeconds != null) {
             RateLimited(backoffSeconds).left()
         } else {
@@ -171,27 +154,44 @@ class OAuthRateLimits(
     }
 
     /**
-     * ログインの失敗を記録する
+     * 推測できる値（passkeyの登録コード）の失敗を記録する
+     *
+     * 署名で守られるpasskeyの失敗や、Cookieに結び付いたゲーム内承認の失敗は推測の試行ではないので数えない
      *
      * @param ip クライアントのキー
-     * @param username リクエストで提示されたユーザー名
      */
-    fun recordLoginFailure(ip: ClientIpKey, username: String) {
+    fun recordLoginFailure(ip: ClientIpKey) {
         loginFailuresPerIp?.recordFailure(ip.value)
-        loginFailuresPerUsername?.recordFailure(RateLimitKeys.username(username))
     }
 
     /**
-     * ログインの成功を記録する
-     * IPのカウンターは戻さない（有効なアカウントを持つ攻撃者が、推測の合間にカウンターを戻せないようにする）
-     * 接続元とユーザー名の組を覚え、以後この接続元からのこのユーザー名の試行にはユーザー名のブロックを適用しない
+     * 記憶したアカウントの選択・削除を確認して数える
+     *
+     * ログインの試行とは別に数え、ログインの試行が上限に達しても記憶したアカウントは選べるようにする
      *
      * @param ip クライアントのキー
-     * @param username リクエストで提示されたユーザー名
+     * @return 処理してよい場合はRight、制限中の場合はLeft
      */
-    fun recordLoginSuccess(ip: ClientIpKey, username: String) {
-        loginFailuresPerUsername?.recordSuccess(RateLimitKeys.username(username))
-        knownLoginSources?.recordSuccess(ip, username)
+    fun acquireSessionAction(ip: ClientIpKey): Either<RateLimited, Unit> {
+        val backoff = sessionFailuresPerIp?.retryAfterSeconds(ip.value)
+        return if (backoff != null) {
+            RateLimited(backoff).left()
+        } else {
+            sessionActionsPerIp?.tryAcquire(ip.value) ?: Unit.right()
+        }
+    }
+
+    /**
+     * 記憶したアカウントの選択・削除の失敗を記録する
+     *
+     * Cookieのハンドルやスロットが見つからなかった場合だけ数える。
+     * オリジンやCSRFトークンの不一致は数えない。他のサイトが利用者のブラウザから不正な送信を繰り返すだけで、
+     * 利用者のIPをブロックさせられてしまうためである（推測できない値なので、数えなくても総当たりは成立しない）
+     *
+     * @param ip クライアントのキー
+     */
+    fun recordSessionFailure(ip: ClientIpKey) {
+        sessionFailuresPerIp?.recordFailure(ip.value)
     }
 
     /**
@@ -214,7 +214,7 @@ class OAuthRateLimits(
         logger.warning(
             "Received X-Forwarded-For from $peer, which is not in rateLimit.trustedProxies, so the header was ignored. " +
                 "If this address is your reverse proxy, add it to rateLimit.trustedProxies in config.json; " +
-                "otherwise all clients behind it share one rate limit and the same two password-hashing slots. " +
+                "otherwise all clients behind it share one rate limit and the same two secret-hashing slots. " +
                 "This warning is logged once per config load."
         )
     }
@@ -234,7 +234,7 @@ class OAuthRateLimits(
             "Received a request without X-Forwarded-For from $peer, which is in rateLimit.trustedProxies. " +
                 "If a TCP tunnel or port forwarder that does not add the header (such as playit.gg, frp, ngrok tcp, " +
                 "ssh -R, socat, or Docker's userland proxy for IPv6) connects from this address, all clients behind it " +
-                "share one rate limit and the same two password-hashing slots, and can choose their own X-Forwarded-For. " +
+                "share one rate limit and the same two secret-hashing slots, and can choose their own X-Forwarded-For. " +
                 "In that case set rateLimit.trustedProxies in config.json to [] or to the exact address of your reverse proxy. " +
                 "This warning is logged once per config load."
         )
@@ -249,19 +249,14 @@ class OAuthRateLimits(
         val CLIENT_AUTH_MAX_DELAY = 5.minutes
         val CLIENT_AUTH_IDLE_EXPIRY = 1.hours
 
-        // ログインの失敗（IPごと）: パスワードの推測を止める本命の制限
+        // 登録コードの失敗（IPごと）: 手入力用の短いコードの推測を止める制限
         const val LOGIN_IP_FREE_FAILURES = 5
         val LOGIN_IP_MAX_DELAY = 15.minutes
         val LOGIN_IP_IDLE_EXPIRY = 30.minutes
 
-        // ログインの失敗（ユーザー名ごと）: 接続元を変えながら1つのアカウントに推測を続けることを抑える制限
-        // ログインに成功したことのある接続元には適用せず、上限も短くして、公開されたプレイヤー名で本人を締め出せないようにしている
-        // （本人も新しい接続元からは、攻撃者が更新し続ける限り最大60秒ずつ待たされる）
-        const val LOGIN_USERNAME_FREE_FAILURES = 20
-        val LOGIN_USERNAME_MAX_DELAY = 60.seconds
-        val LOGIN_USERNAME_IDLE_EXPIRY = 1.hours
-
-        // ログインに成功した接続元とユーザー名の組を覚えておく期間（最後の成功から数える）
-        val KNOWN_LOGIN_SOURCE_RETENTION = 30.days
+        // 記憶したアカウントの選択の失敗（IPごと）: 期限切れのCookieなどの正規の失敗には余裕を持たせる
+        const val SESSION_FREE_FAILURES = 10
+        val SESSION_MAX_DELAY = 15.minutes
+        val SESSION_IDLE_EXPIRY = 30.minutes
     }
 }

@@ -90,7 +90,12 @@ data class OIDCDiscoveryResponse(
     // 任意: request_uriパラメータのサポート有無
     // 省略するとtrue扱いになるため、未対応であることを明示する（OIDC Discovery 1.0 Section 3）
     @SerialName("request_uri_parameter_supported")
-    val requestUriParameterSupported: Boolean
+    val requestUriParameterSupported: Boolean,
+
+    // 任意: 受け付けるpromptの値（OpenID Connect Prompt Create 1.0 で定義されたメタデータ）
+    // 全ての値を受理するので、session.enabled に関わらず常に公開する（noneは常にlogin_requiredになる）
+    @SerialName("prompt_values_supported")
+    val promptValuesSupported: List<String> = listOf("none", "login", "consent", "select_account")
 ) {
     companion object {
         // Introspection/Revocationで使えるクライアント認証方法（authenticateConfidentialClientで検証）
@@ -151,6 +156,8 @@ data class OIDCDiscoveryResponse(
                 add("auth_time")
                 add("nonce")
                 add("at_hash")
+                // RFC 8176: 認証方法（パスワードは "pwd"）
+                add("amr")
             }
 
             return OIDCDiscoveryResponse(

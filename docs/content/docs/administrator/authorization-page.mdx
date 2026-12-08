@@ -4,7 +4,7 @@ description: Replace the OAuth2 authorization page with a custom design without 
 icon: Palette
 ---
 
-MineAuth serves the authorization page (`GET /oauth2/authorize`) from an HTML file bundled in the plugin JAR. A server can replace this page with its own design by placing an HTML file in the plugin directory. The plugin does not need to be rebuilt.
+MineAuth serves the authorization page (`GET /oauth2/authorize`) and the passkey registration page (`GET /passkey/enroll`) from one HTML file bundled in the plugin JAR. A server can replace this page with its own design by placing an HTML file in the plugin directory. The plugin does not need to be rebuilt.
 
 ## Placing a Custom Page
 
@@ -23,20 +23,40 @@ The file is checked on every request. It is read again only when its modificatio
 
 ## Requirements for the Custom Page
 
-The custom page must contain the following element exactly as written. MineAuth replaces it with the authorization request data encoded as JSON.
+The custom page must contain the following two elements exactly as written.
 
 ```html
+<meta name="mineauth-capabilities" content="passkey-v1">
 <script id="mineauth-model" type="application/json">__MINEAUTH_MODEL__</script>
 ```
 
-If the element is missing, MineAuth writes a warning to the server log and falls back to the bundled page. This prevents a broken page from being shown to players.
+- MineAuth replaces the `<script>` element with the page data encoded as JSON.
+- The `<meta>` element declares that the page supports passkey sign-in. Pages built for earlier versions, which only have a password form, do not have it.
 
-The data format is the same as the bundled page. See [Authorization Page](/docs/contributer/frontend) for the fields and for how the bundled page reads them.
+If either element is missing, MineAuth ignores the file and uses the bundled page, so that players are never shown a page that cannot sign them in. It writes a warning such as the following to the server log.
+
+```
+Ignoring plugins/MineAuth/web/authorize.html because it does not support passkeys (missing <meta name="mineauth-capabilities" content="passkey-v1">). Rebuild it from the current template. Using the bundled authorization page.
+```
+
+<Callout type="warn" title="Rebuild pages made for earlier versions">
+  A custom page made for a version with player passwords is ignored after the upgrade. Adding the `<meta>` element alone is not enough, because the page must also implement passkey sign-in and the registration page. Rebuild it from the current template in `core/src/main/frontend/`. See [Upgrading from Player Passwords](/docs/administrator/config/passkey#upgrading-from-player-passwords).
+</Callout>
+
+The same file renders two pages, and the `page` field of the data tells them apart.
+
+| `page` | URL | Data |
+|--------|-----|------|
+| `authorize` | `<baseUrl>/oauth2/authorize` | See [Authorization Page Data](#authorization-page-data) |
+| `enroll` | `<baseUrl>/passkey/enroll` | See [Registration Page](#registration-page) |
+
+The data format is the same as for the bundled page. See [Authorization Page](/docs/contributer/frontend) for how the bundled page reads it.
 
 The page should also satisfy the following points.
 
-- The login form must be submitted as a native `POST` to the current URL with the same fields as the bundled page, so that MineAuth can redirect to `redirect_uri`. MineAuth recognizes a login by the presence of `username` or `password`. A `POST` without them displays the page again, and all fields are validated again on submission.
-- The form must send `code_challenge_method`. A login submission without it is rejected, in the same way as an authorization request.
+- Every form must be submitted as a native `POST` to the current URL, so that MineAuth can redirect to `redirect_uri`. Do not set the `action` attribute, so that the form keeps working behind a path prefix such as `/main`. All fields are validated again on submission.
+- Never send these forms with `fetch` or `XMLHttpRequest`. On success MineAuth responds with a redirect to `redirect_uri`, which the browser must follow. To submit the result of a passkey ceremony, fill a hidden form with JavaScript and call `form.submit()` or `form.requestSubmit()`.
+- Every form on the authorization page must send `code_challenge_method`. A submission without it is rejected, in the same way as an authorization request.
 - JavaScript and CSS should be inlined into the HTML. Only `web/authorize.html` is read, and the `web/` directory is not served over HTTP.
 - Images and other files can be placed in `assets/`. The directory is served at `/assets`, so a file at `assets/cover/image.avif` is available at `/assets/cover/image.avif`.
 
@@ -44,17 +64,121 @@ The page should also satisfy the following points.
 Files in `assets/` are public. Do not place the custom page or any private file there.
 </Callout>
 
+## Authorization Page Data
+
+Besides the authorization request (`clientId`, `clientName`, `redirectUri`, `responseType`, `state`, `scope`, `scopeList`, `codeChallenge`, `codeChallengeMethod`, `nonce`) and the branding (`issuer`, `logoUrl`, `applicationName`), the data contains the following optional fields. Each field is `null` or absent when it does not apply, so check for both.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `passkeyOptions` | object | Options for `navigator.credentials.get()`, in the `PublicKeyCredentialRequestOptionsJSON` format: `challenge`, `rpId`, `timeout`, `userVerification`, and an empty `allowCredentials` |
+| `approvalAvailable` | boolean | `true` when in-game approval is enabled. Show the option only then |
+| `approval` | object | Present while an in-game approval is waiting: `code` to show, and `expiresAt` in epoch milliseconds |
+| `accounts` | array | Accounts remembered in this browser. Absent when [remembered accounts](/docs/administrator/config/session) are disabled or no account is remembered |
+| `accounts[].slot` | string | Identifier to send back as `account`. The data never contains a player UUID |
+| `accounts[].name` | string | Player name |
+| `accounts[].pictureUrl` | string | URL of the player's head. Absent when `session.avatarMode` is `"none"` |
+| `accounts[].reauthRequired` | boolean | `true` when the account cannot be selected without signing in again, because of `prompt=login` or `max_age` |
+| `accounts[].preselected` | boolean | `true` when the account matches `login_hint`. Highlight it, but keep the other accounts visible |
+| `csrfToken` | string | Token to send back as `csrf_token`. Present only when `accounts` is present |
+| `loginHint` | string | Value of `login_hint` |
+| `notice` | string | Message to show. See [Notices](#notices) |
+| `prompt` | string | Send back as the hidden field `prompt` |
+| `maxAge` | number | Send back as the hidden field `max_age` |
+| `rememberAvailable` | boolean | `true` when the page should show the "Stay signed in on this browser" checkbox |
+| `rememberDefault` | boolean | Initial state of the checkbox |
+
+### Forms
+
+Every form must contain the hidden fields `client_id`, `redirect_uri`, `response_type`, `state`, `scope`, `code_challenge`, `code_challenge_method`, and, when they are present in the data, `nonce`, `prompt`, and `max_age`. MineAuth binds the passkey challenge, the in-game approval, and the CSRF token to these values, so send them back unchanged. The forms then add the following fields.
+
+| Form | Additional fields |
+|------|-------------------|
+| Passkey sign-in | `mineauth_action=passkey`, `credential`, `remember=on` when the checkbox is checked, and `csrf_token` when `csrfToken` is present |
+| Start in-game approval | `mineauth_action=approval_start` |
+| Continue in-game approval | `mineauth_action=approval_complete`, `approval_code` set to `approval.code`, `remember=on` when the checkbox is checked, and `csrf_token` when `csrfToken` is present |
+| Select an account | `mineauth_action=select_account`, `account`, `csrf_token` |
+| Remove an account | `mineauth_action=forget_account`, `account`, `csrf_token` |
+
+See [Authorization Page Forms](/docs/developer/oauth/authorization#authorization-page-forms) for how MineAuth handles each submission.
+
+### Passkey Sign-in
+
+1. Convert `passkeyOptions` with `PublicKeyCredential.parseRequestOptionsFromJSON()`. In browsers without it, decode `challenge` and each `allowCredentials[].id` from base64url into an `ArrayBuffer`.
+2. Call `navigator.credentials.get({ publicKey })`.
+3. Serialize the result with `credential.toJSON()`. In browsers without it, build the same JSON by hand, with every binary value encoded as base64url.
+4. Submit the JSON string as `credential`.
+
+If the player cancels, the browser throws `NotAllowedError`. Show a message and let the player try again. The same options stay valid for about 10 minutes. When the page has become too old, MineAuth responds with the `passkey_failed` notice and a new challenge. Hide the passkey button and explain why when `window.PublicKeyCredential` does not exist.
+
+### In-game Approval
+
+When `approval` is present, show `approval.code` in a large font, the command `/ma approve <code>`, and the time left until `expiresAt`. Submit the "Continue" form when the player returns. The bundled page also submits it automatically every 5 seconds while the tab is visible, and stops when the code expires. Tell players to approve only codes shown on their own screen. See [In-game Approval](/docs/administrator/config/passkey#in-game-approval).
+
+### Notices
+
+| `notice` | Meaning |
+|----------|---------|
+| `session_expired` | A remembered account has expired or was removed |
+| `account_removed` | A remembered account was removed from this browser |
+| `csrf_failed` | The form came from another site or the page is out of date. Ask the player to try again |
+| `reauth_required` | The selected account must sign in again with a passkey or in-game approval |
+| `password_disabled` | A password form was submitted. Passwords were removed, so tell the player to use a passkey or in-game approval and to register with `/ma register` |
+| `passkey_failed` | The passkey was not accepted, because it is not registered, has been removed, or the page is out of date |
+| `approval_pending` | The code has not been approved yet. `approval` is still present |
+| `approval_expired` | The code has expired or belongs to another browser. Ask the player to start again |
+| `unavailable` | A temporary server problem |
+
+### Remembered Accounts
+
+Follow these points when building the account chooser.
+
+- Use one form per action. HTML does not allow a form inside another form, so place the remove form next to the select form instead of inside it.
+- Do not submit `select_account` for an account with `reauthRequired`. Ask the player to sign in with a passkey or in-game approval instead.
+- Show the sign-in options first when `notice` is `session_expired` or `reauth_required`.
+- Keep the client name and the requested permissions visible while the chooser is shown. Selecting an account is the player's consent.
+- Load head images with `referrerpolicy="no-referrer"`. MineAuth also sends `Referrer-Policy: same-origin` with the page.
+
+Tell a player who has no account yet to join the Minecraft server and run `/ma register`, and link to the registration page. From `<baseUrl>/oauth2/authorize`, the relative URL `../passkey/enroll` points to it.
+
+<Callout type="warn">
+The custom page runs with the full trust of the MineAuth origin. Selecting and removing accounts are protected against other sites by a same-origin check and the CSRF token, but a script on the same origin can read the token from the page and submit these forms. Use only scripts that you trust, and do not serve other content from the same origin.
+</Callout>
+
+## Registration Page
+
+`/ma register` sends players to `<baseUrl>/passkey/enroll`, which is rendered from the same file with `page` set to `enroll`. A custom page that does not handle it breaks passkey registration.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `page` | string | Always `enroll` |
+| `step` | string | `start`, `create`, or `done` |
+| `issuer`, `logoUrl`, `applicationName` | string | Branding, as on the authorization page |
+| `playerName` | string | Player who is registering. Present in `create` and `done` |
+| `creationOptions` | object | Options for `navigator.credentials.create()`, in the `PublicKeyCredentialCreationOptionsJSON` format. Present in `create` |
+| `notice` | string | `code_invalid`, `enroll_failed`, `already_registered`, `limit_reached`, `csrf_failed`, `rate_limited`, or `unavailable` |
+
+Each step submits a form as a native `POST` to the current URL. The registration page accepts forms only from the same origin as `server.baseUrl`.
+
+| Step | What the page does | Form fields |
+|------|--------------------|-------------|
+| `start` | If `location.hash` contains `token=<value>`, remove the hash with `history.replaceState()` and submit the token automatically. Otherwise ask for the player name and the code shown in game, and tell the player to run `/ma register` | `mineauth_action=enroll_start`, and either `token`, or `player_name` and `code` |
+| `create` | Show the player name and an optional name for the passkey. On click, call `navigator.credentials.create()` with `creationOptions` (converted with `PublicKeyCredential.parseCreationOptionsFromJSON()` where available), and submit the result of `credential.toJSON()` | `mineauth_action=enroll_finish`, `credential`, `nickname` (up to 64 characters) |
+| `done` | Report that the passkey is registered for `playerName` and that the page can be closed | None |
+
+The link token is in the URL fragment, so it never reaches the server or proxy logs. The link and code can be used once. When `enroll_finish` fails, the page returns to `start` with a notice. The link has already been used by then, so the message must tell the player to run `/ma register` again. If the player cancels `navigator.credentials.create()`, let them try again without submitting. `InvalidStateError` means that the authenticator already holds a passkey for this player.
+
 ## Security Headers
 
-Every response from `/oauth2/authorize`, including error pages and redirects, carries the following headers.
+Every response from `/oauth2/authorize` and `/passkey/enroll`, including error pages and redirects, carries the following headers.
 
 ```
 Content-Security-Policy: frame-ancestors 'none'
 X-Frame-Options: DENY
 Cache-Control: no-store
+Referrer-Policy: same-origin
 ```
 
-These headers stop other sites from embedding the page in a frame, which protects players from clickjacking. They also stop browsers and proxies from storing the page.
+These headers stop other sites from embedding the page in a frame, which protects players from clickjacking. They also stop browsers and proxies from storing the page. `Referrer-Policy: same-origin` keeps the authorization request in the page URL from being sent to other hosts, such as the host of the head images, while still letting MineAuth check that a form came from its own origin.
 
 The Content Security Policy contains only `frame-ancestors`, so a custom page can still use inline or external scripts, styles, and images. The page cannot be displayed in an iframe.
 
@@ -64,4 +188,4 @@ A reverse proxy in front of MineAuth must not remove or overwrite these headers.
 
 ## Building a Custom Page
 
-The easiest way is to copy `core/src/main/frontend/` and change the design. `pnpm run build` outputs a single self-contained `dist/index.html`. Rename it to `authorize.html` and place it in `plugins/MineAuth/web/`.
+The easiest way is to copy `core/src/main/frontend/` and change the design. `pnpm run build` outputs a single self-contained `dist/index.html`. Rename it to `authorize.html` and place it in `plugins/MineAuth/web/`. Keep both required elements of `index.html`, and keep the registration page working, when you change the design.

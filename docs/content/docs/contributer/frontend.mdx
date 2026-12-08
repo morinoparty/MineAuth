@@ -3,23 +3,38 @@ title: Authorization Page
 description: How the React + Chlorophyll authorization page is built and served
 ---
 
-The OAuth2 authorization page (`GET /oauth2/authorize`) is a React application built with the [Chlorophyll](https://github.com/morinoparty/chlorophyll) design system (`@morinoparty/chlorophyll-react`) and Panda CSS. Its source lives in `core/src/main/frontend/`.
+The OAuth2 authorization page (`GET /oauth2/authorize`) and the passkey registration page (`GET /passkey/enroll`) are one React application built with the [Chlorophyll](https://github.com/morinoparty/chlorophyll) design system (`@morinoparty/chlorophyll-react`) and Panda CSS. Its source lives in `core/src/main/frontend/`.
 
 ## Architecture
 
 - Vite builds the page into a single self-contained `dist/index.html` with all JavaScript and CSS inlined (`vite-plugin-singlefile`). No static asset route and no CDN are needed.
 - Gradle copies the file into the plugin JAR as `web/authorize.html`.
-- `AuthorizeRouter` performs every request validation first, then builds an `AuthorizePageModel` and passes it to `AuthorizePageRenderer`.
+- `AuthorizeRouter` performs every request validation first, then builds an `AuthorizePageModel` and passes it to `AuthorizePageRenderer`. `PasskeyEnrollRouter` builds an `EnrollPageModel` for the registration page in the same way.
 - `AuthorizePageRenderer` replaces the `<script id="mineauth-model" type="application/json">` placeholder in the HTML with the model encoded as JSON. `<`, `>`, `&`, U+2028 and U+2029 are Unicode-escaped so that values such as `client_name` cannot break out of the script element.
-- When `plugins/MineAuth/web/authorize.html` exists and contains the placeholder, `AuthorizePageRenderer` uses it instead of the bundled HTML. See [Customizing the Authorization Page](/docs/administrator/authorization-page).
-- React reads the JSON on startup and renders the page. The login form is submitted as a native `POST` to the same URL, so `POST /oauth2/authorize` responds with the usual `302` redirect to `redirect_uri`.
+- When `plugins/MineAuth/web/authorize.html` exists and contains both the placeholder and `<meta name="mineauth-capabilities" content="passkey-v1">` (`CAPABILITY_MARKER`), `AuthorizePageRenderer` uses it instead of the bundled HTML. The bundled `index.html` must keep that `<meta>` element too. See [Customizing the Authorization Page](/docs/administrator/authorization-page).
+- React reads the JSON on startup and renders the authorization page or the registration page according to its `page` field (`authorize` or `enroll`). Every form is submitted as a native `POST` to the same URL, without an `action` attribute, so `POST /oauth2/authorize` responds with the usual `302` redirect to `redirect_uri` and the page keeps working behind a path prefix.
 
 | Kotlin | TypeScript | Role |
 |--------|------------|------|
-| `AuthorizePageModel` | `AuthorizeModel` (`src/model.ts`) | View model. Keep both definitions in sync. |
+| `AuthorizePageModel` | `AuthorizeModel` (`src/model.ts`) | View model of the authorization page. Keep both definitions in sync. |
+| `EnrollPageModel` | `EnrollModel` (`src/model.ts`) | View model of the registration page. Keep both definitions in sync. |
+| `AuthorizeNotice`, `EnrollNotice` | `Notice`, `EnrollNotice` (`src/model.ts`) | Values of the `notice` field. Each value needs Japanese and English text in `src/i18n.ts`. |
 | `AuthorizePageRenderer` | `readModel()` (`src/model.ts`) | Embeds and reads the model. |
 
-The `nonce` field is omitted from the JSON when the authorization request does not contain one.
+Optional fields such as `nonce` are omitted from the JSON when they do not apply. The TypeScript types also accept `null` as a precaution, and the page checks them with `!= null`.
+
+## Components
+
+| Component | Role |
+|-----------|------|
+| `AuthorizePage` | Layout of the authorization page. Keeps the client and scope information visible and switches the form area between the account chooser and the sign-in options |
+| `AuthorizeHiddenFields` | Hidden fields that send the authorization request back, including `nonce`, `prompt`, and `max_age` when present. Every form on the authorization page uses it |
+| `AccountChooser` | One `select_account` form and one `forget_account` form per remembered account. An account with `reauthRequired` switches to the sign-in options instead of submitting |
+| `NoticeBanner` | Message for the `notice` field of the model |
+
+The sign-in options call `navigator.credentials.get()` with `passkeyOptions` and submit `mineauth_action=passkey`, or start and continue an in-game approval with `approval_start` and `approval_complete`. The registration page calls `navigator.credentials.create()` with `creationOptions` and submits `enroll_start` and `enroll_finish`. Both submit a hidden form with `form.submit()`, never `fetch`, so that the browser follows the redirect. See [Customizing the Authorization Page](/docs/administrator/authorization-page#authorization-page-data) for the model fields and the form protocol.
+
+The page shows the account chooser when `accounts` is not empty, unless `notice` is `session_expired` or `reauth_required`. In that case it shows the sign-in options.
 
 ## Localization
 

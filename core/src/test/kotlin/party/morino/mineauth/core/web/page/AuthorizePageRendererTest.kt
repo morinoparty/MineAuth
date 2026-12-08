@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * ビューモデルの埋め込みとエスケープの純粋関数をテストする
  */
 class AuthorizePageRendererTest {
-    private val template = "<head>${AuthorizePageRenderer.PLACEHOLDER}</head><body></body>"
+    private val template = "<head>${AuthorizePageRenderer.CAPABILITY_MARKER}${AuthorizePageRenderer.PLACEHOLDER}</head><body></body>"
 
     private fun model(clientName: String = "Sample", nonce: String? = null) = AuthorizePageModel(
         clientId = "client",
@@ -83,5 +83,14 @@ class AuthorizePageRendererTest {
         val broken = template.replace("__MINEAUTH_MODEL__", "{}")
 
         assertTrue(AuthorizePageRenderer.validateOverride(broken).isLeft())
+    }
+
+    @Test
+    @DisplayName("Rejects an override page made before passkeys")
+    fun rejectsOverrideWithoutPasskeySupport() {
+        // パスワードのフォームしか持たない以前のテンプレートでは、誰もログインできなくなる
+        val legacy = template.replace(AuthorizePageRenderer.CAPABILITY_MARKER, "")
+
+        assertTrue(AuthorizePageRenderer.validateOverride(legacy).isLeft())
     }
 }

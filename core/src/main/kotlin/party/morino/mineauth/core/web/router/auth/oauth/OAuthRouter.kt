@@ -10,6 +10,7 @@ import party.morino.mineauth.core.web.router.auth.oauth.ProfileRouter.profileRou
 import party.morino.mineauth.core.web.router.auth.oauth.EndSessionRouter.endSessionRouter
 import party.morino.mineauth.core.web.router.auth.oauth.IntrospectRouter.introspectRouter
 import party.morino.mineauth.core.web.router.auth.oauth.RevokeRouter.revokeRouter
+import party.morino.mineauth.core.web.router.auth.oauth.PasskeyEnrollRouter.passkeyEnrollRouter
 import party.morino.mineauth.core.web.router.auth.oauth.TokenRouter.tokenRouter
 
 object OAuthRouter: KoinComponent {
@@ -22,6 +23,8 @@ object OAuthRouter: KoinComponent {
             introspectRouter()
             endSessionRouter()
         }
+        // passkeyの登録画面（認可画面と同じオリジンで、同じバンドルを使う）
+        passkeyEnrollRouter()
     }
 
     // Ktorは並行リクエストを処理するためスレッドセーフなConcurrentHashMapを使用
@@ -46,7 +49,8 @@ object OAuthRouter: KoinComponent {
         if (!lastCleanupTime.compareAndSet(lastRun, now)) return
 
         authorizedData.entries.removeIf { (_, data) ->
-            now - data.authTime > maxAgeMs
+            // 認証時刻は記憶したアカウントでは過去になるので、発行時刻で判定する
+            now - data.codeIssuedAt > maxAgeMs
         }
     }
 }

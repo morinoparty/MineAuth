@@ -39,7 +39,8 @@ GET /.well-known/openid-configuration
     "iat",
     "auth_time",
     "nonce",
-    "at_hash"
+    "at_hash",
+    "amr"
   ],
   "grant_types_supported": ["authorization_code", "refresh_token"],
   "code_challenge_methods_supported": ["S256"],
@@ -49,7 +50,8 @@ GET /.well-known/openid-configuration
   "revocation_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"],
   "end_session_endpoint": "https://api.example.com/oauth2/end_session",
   "response_modes_supported": ["query"],
-  "request_uri_parameter_supported": false
+  "request_uri_parameter_supported": false,
+  "prompt_values_supported": ["none", "login", "consent", "select_account"]
 }
 ```
 
@@ -72,7 +74,7 @@ The `roles` scope and its claim are backed by [LuckPerms](https://luckperms.net/
 | `id_token_signing_alg_values_supported` | ID token signing algorithm |
 | `scopes_supported` | Supported scopes. `plugin` and `offline_access` are always included. `email` is included only when `server.emailFormat` is set, and `roles` only when LuckPerms is installed. |
 | `token_endpoint_auth_methods_supported` | Token endpoint authentication methods |
-| `claims_supported` | Supported claims |
+| `claims_supported` | Supported claims. `amr` is the authentication method of the ID Token (RFC 8176), such as `["swk", "user"]` for a passkey or `["mca"]` for in-game approval. See [amr](./authorization#amr) |
 | `grant_types_supported` | Supported grant types |
 | `code_challenge_methods_supported` | PKCE code challenge methods |
 | `introspection_endpoint` | Token introspection endpoint URL (RFC 7662) |
@@ -82,6 +84,7 @@ The `roles` scope and its claim are backed by [LuckPerms](https://luckperms.net/
 | `end_session_endpoint` | RP-Initiated Logout endpoint URL (OIDC) |
 | `response_modes_supported` | Supported response modes. The authorization code is returned in the query string |
 | `request_uri_parameter_supported` | Always `false`. The `request_uri` parameter is not supported (the specification treats an omitted value as `true`) |
+| `prompt_values_supported` | `prompt` values accepted by the authorization endpoint (OpenID Connect Prompt Create 1.0). Always published, whether or not [remembered accounts](/docs/administrator/config/session) are enabled. `none` is accepted but always fails with `login_required`. See [prompt](./authorization#prompt) |
 
 ## Configuration
 

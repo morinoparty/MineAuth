@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
     <meta name="robots" content="noindex" />
+    <!-- passkey に対応した画面であることをサーバーに示す。無いカスタムテンプレートは使われない（AuthorizePageRenderer.CAPABILITY_MARKER と完全に一致させること） -->
+    <meta name="mineauth-capabilities" content="passkey-v1">
     <title>Authorization</title>
     <!-- Chlorophyll の fonts.sans（'Satoshi', 'GenJyuuGothicLP'）はフォントファイルを同梱しないため、docs と同じ配信元から読み込む -->
     <link rel="preconnect" href="https://api.fontshare.com" />

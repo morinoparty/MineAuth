@@ -236,7 +236,8 @@ object TokenRouter: KoinComponent {
                     span.setAttribute(TelemetryAttributes.PLAYER_UUID, data.uniqueId.toString())
 
                     // RFC 6749 Section 4.1.2: 認可コードの有効期限チェック（最大10分）
-                    val codeAge = System.currentTimeMillis() - data.authTime
+                    // 認証時刻は記憶したアカウントでは過去になるので、認可コードの発行時刻から数える
+                    val codeAge = System.currentTimeMillis() - data.codeIssuedAt
                     if (codeAge > AUTHORIZATION_CODE_LIFETIME_MS) {
                         call.respondOAuthError(OAuthErrorCode.INVALID_GRANT, "The authorization code has expired")
                         return@withSpan
@@ -388,7 +389,7 @@ object TokenRouter: KoinComponent {
         var redeemed: AuthorizedData? = null
         authorizedData.computeIfPresent(code) { _, data ->
             val grantId = data.grantId ?: newGrantId()
-            redeemedCodes.record(code, RedeemedCode(grantId, data.clientId, data.authTime + AUTHORIZATION_CODE_LIFETIME_MS))
+            redeemedCodes.record(code, RedeemedCode(grantId, data.clientId, data.codeIssuedAt + AUTHORIZATION_CODE_LIFETIME_MS))
             redeemed = data.copy(grantId = grantId)
             // nullを返すとエントリが削除される
             null
@@ -759,7 +760,8 @@ object TokenRouter: KoinComponent {
         // /userinfoエンドポイントと同様にスコープ横断で利用する
         val needsPlayerName = hasProfileScope || hasEmailScope
         val playerName = if (needsPlayerName) {
-            org.bukkit.Bukkit.getOfflinePlayer(data.uniqueId).name ?: "Unknown"
+            // 認証の時点の名前を優先する（このサーバーに参加したことのないプレイヤーはBukkitから引けない）
+            data.playerName ?: org.bukkit.Bukkit.getOfflinePlayer(data.uniqueId).name ?: "Unknown"
         } else null
 
         // emailFormatが設定されている場合、メールアドレスを生成
@@ -789,6 +791,9 @@ object TokenRouter: KoinComponent {
             .apply {
                 // nonceが存在する場合のみ含める（リプレイ攻撃防止用）
                 data.nonce?.let { withClaim("nonce", it) }
+
+                // amr: 認証方法（RFC 8176）。認可コードに記録されている場合のみ含める
+                data.amr?.takeIf { it.isNotEmpty() }?.let { withClaim("amr", it) }
 
                 // profileスコープ: name, picture, preferred_username
                 if (hasProfileScope && playerName != null) {

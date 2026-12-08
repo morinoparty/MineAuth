@@ -22,14 +22,22 @@ object DatabaseMigrator {
 
     // 作成対象のテーブル（外部キーの参照先を先に並べる）
     private val tables: Array<Table> = arrayOf(
-        UserAuthData,
         Accounts,
         OAuthClients,
         OAuthClientRedirectUris,
         RevokedTokens,
         RevokedGrants,
-        ServiceAccountTokens
+        ServiceAccountTokens,
+        BrowserSessions,
+        BrowserSessionAccounts,
+        PasskeyUsers,
+        PasskeyCredentials,
+        PasskeyEnrollmentTokens,
+        LoginApprovals
     )
+
+    // パスワードを廃止して不要になった、プレイヤーのパスワードハッシュのテーブル
+    private const val LEGACY_USER_AUTH_DATA_TABLE = "user_auth_data"
 
     /**
      * スキーマを最新の状態にする
@@ -39,6 +47,7 @@ object DatabaseMigrator {
      * 3. 既存の revoked_tokens に revoked_at_ms カラムを追加する
      * 4. oauth_clients.redirect_uri の値を oauth_client_redirect_uris にコピーする
      * 5. テーブル定義から消えたカラム（oauth_clients.redirect_uri）を削除する
+     * 6. パスワードの廃止で不要になった user_auth_data を削除する
      *
      * コピーと削除を別トランザクションに分けているのは、
      * MySQLのDDLが暗黙的にコミットされるため、コピーの完了を確定させてから削除したいからである
@@ -49,9 +58,7 @@ object DatabaseMigrator {
         val executed = mutableListOf<String>()
 
         // 新しいテーブル（oauth_client_redirect_uris など）を作成する
-        transaction {
-            SchemaUtils.create(*tables)
-        }
+        createTables { transaction { SchemaUtils.create(*tables) } }
 
         // SchemaUtils.create は既存のテーブルにカラムを追加しないため、ここで補う
         executed += addIntrospectionAllowedColumn()
@@ -66,7 +73,46 @@ object DatabaseMigrator {
             executed += transaction { dropUnmappedColumns() }
         }
 
+        // プレイヤーのパスワードは廃止したので、ハッシュを残さないよう削除する
+        // MySQLのDDLは暗黙的にコミットされるため、他の処理とは別のトランザクションで実行する
+        // IF EXISTS なので、複数サーバーが同時に起動しても、2回目以降の起動でも失敗しない
+        executed += dropLegacyUserAuthData()
+
         return executed
+    }
+
+    /**
+     * プレイヤーのパスワードハッシュのテーブルを削除する
+     *
+     * @return 実行したDDL（テーブルが無かった場合は空）
+     */
+    private fun dropLegacyUserAuthData(): List<String> {
+        val exists = transaction {
+            currentDialectMetadata.resetCaches()
+            currentDialectMetadata.allTablesNames().any {
+                it.substringAfterLast('.').equals(LEGACY_USER_AUTH_DATA_TABLE, ignoreCase = true)
+            }
+        }
+        if (!exists) return emptyList()
+        val statement = "DROP TABLE IF EXISTS $LEGACY_USER_AUTH_DATA_TABLE"
+        transaction { exec(statement) }
+        return listOf(statement)
+    }
+
+    /**
+     * テーブルを作成する
+     *
+     * 複数サーバーが同時に起動すると、両方がテーブルを未作成と判断し、後から作成した側のインデックス作成が失敗することがある。
+     * その場合はもう一度作成を試みる。テーブルは既に存在するので、2回目は作成済みのものを飛ばして成功する
+     *
+     * @param create テーブルを作成する関数
+     */
+    internal fun createTables(create: () -> Unit) {
+        try {
+            create()
+        } catch (e: SQLException) {
+            create()
+        }
     }
 
     /**

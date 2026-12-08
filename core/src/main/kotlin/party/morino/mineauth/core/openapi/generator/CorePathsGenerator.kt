@@ -286,7 +286,9 @@ class CorePathsGenerator {
                         Parameter(name = "code_challenge", location = "query", required = true, schema = Schema(type = "string"), description = "PKCE code challenge"),
                         Parameter(name = "code_challenge_method", location = "query", required = true, schema = Schema(type = "string"), description = "PKCE method. Must be S256"),
                         Parameter(name = "nonce", location = "query", required = false, schema = Schema(type = "string"), description = "OIDC nonce for replay protection"),
-                        Parameter(name = "prompt", location = "query", required = false, schema = Schema(type = "string"), description = "OIDC prompt. 'none' fails with login_required"),
+                        Parameter(name = "prompt", location = "query", required = false, schema = Schema(type = "string"), description = "OIDC prompt. 'none' always fails with login_required because consent is never remembered. 'login' requires signing in again (passkey or in-game approval) even for a remembered account"),
+                        Parameter(name = "max_age", location = "query", required = false, schema = Schema(type = "integer"), description = "OIDC max_age in seconds. A remembered account authenticated earlier than this requires signing in again"),
+                        Parameter(name = "login_hint", location = "query", required = false, schema = Schema(type = "string"), description = "Minecraft name or UUID used only to preselect a remembered account"),
                     ),
                     responses = mapOf(
                         "200" to Response(description = "Authorization screen (HTML)"),
@@ -295,8 +297,12 @@ class CorePathsGenerator {
                     ),
                 ),
                 post = Operation(
-                    summary = "Authorization request or login submission",
-                    description = "A form body containing username or password is a login submission and returns the authorization code via redirect. Any other POST is an authorization request and displays the authorization screen. OIDC Core Section 3.1.2.1.",
+                    summary = "Authorization request, sign-in or remembered account action",
+                    description = "The authorization screen posts mineauth_action: 'passkey' signs in with the WebAuthn assertion in credential (PublicKeyCredential.toJSON() for the passkeyOptions embedded in the screen), " +
+                        "'approval_start' shows a code to approve in game with /ma approve (same-origin only, sets an HttpOnly cookie), 'approval_complete' signs in once the code in approval_code is approved (same browser and request only), " +
+                        "'select_account' authorizes as a remembered account (slot id in account, csrf_token required, same-origin only), and 'forget_account' removes a remembered account from this browser. " +
+                        "Password sign-in was removed: a body with username or password re-displays the screen with the password_disabled notice and never authenticates. " +
+                        "Credentials combined with another action, an unknown action, or account without an action return invalid_request. Any other POST is an authorization request and displays the authorization screen. OIDC Core Section 3.1.2.1.",
                     operationId = "post_oauth2_authorize",
                     tags = listOf(TAG_OAUTH),
                     requestBody = RequestBody(
@@ -305,8 +311,6 @@ class CorePathsGenerator {
                                 schema = Schema(
                                     type = "object",
                                     properties = mapOf(
-                                        "username" to Schema(type = "string"),
-                                        "password" to Schema(type = "string"),
                                         "response_type" to Schema(type = "string"),
                                         "client_id" to Schema(type = "string"),
                                         "redirect_uri" to Schema(type = "string"),
@@ -316,6 +320,14 @@ class CorePathsGenerator {
                                         "code_challenge_method" to Schema(type = "string", description = "Must be S256"),
                                         "nonce" to Schema(type = "string"),
                                         "prompt" to Schema(type = "string"),
+                                        "max_age" to Schema(type = "integer"),
+                                        "login_hint" to Schema(type = "string"),
+                                        "mineauth_action" to Schema(type = "string", description = "passkey, approval_start, approval_complete, select_account or forget_account"),
+                                        "credential" to Schema(type = "string", description = "JSON of PublicKeyCredential.toJSON() for mineauth_action=passkey"),
+                                        "approval_code" to Schema(type = "string", description = "Code shown by approval_start, for mineauth_action=approval_complete"),
+                                        "account" to Schema(type = "string", description = "Slot id of a remembered account"),
+                                        "csrf_token" to Schema(type = "string", description = "Token embedded in the authorization screen"),
+                                        "remember" to Schema(type = "string", description = "'on' to remember the login in this browser"),
                                     ),
                                     required = listOf("response_type", "client_id", "redirect_uri", "scope", "state", "code_challenge", "code_challenge_method"),
                                 )
@@ -327,6 +339,49 @@ class CorePathsGenerator {
                         "200" to Response(description = "Authorization screen (HTML)"),
                         "302" to Response(description = "Redirect with authorization code or error"),
                         "400" to Response(description = "client_id or redirect_uri is missing or invalid. No redirect is performed"),
+                    ),
+                ),
+            ),
+            "/passkey/enroll" to PathItem(
+                get = Operation(
+                    summary = "Passkey registration screen",
+                    description = "Shows the passkey registration screen. Players start registration in game with /ma register, which gives a link (the token is in the URL fragment) and a short code.",
+                    operationId = "get_passkey_enroll",
+                    tags = listOf(TAG_OAUTH),
+                    responses = mapOf(
+                        "200" to Response(description = "Registration screen (HTML)"),
+                    ),
+                ),
+                post = Operation(
+                    summary = "Passkey registration step",
+                    description = "Same-origin only. mineauth_action 'enroll_start' consumes the one-time token, or player_name and code, and returns the screen with creationOptions. " +
+                        "'enroll_finish' verifies credential (PublicKeyCredential.toJSON()) and stores the passkey with nickname.",
+                    operationId = "post_passkey_enroll",
+                    tags = listOf(TAG_OAUTH),
+                    requestBody = RequestBody(
+                        content = mapOf(
+                            "application/x-www-form-urlencoded" to MediaType(
+                                schema = Schema(
+                                    type = "object",
+                                    properties = mapOf(
+                                        "mineauth_action" to Schema(type = "string", description = "enroll_start or enroll_finish"),
+                                        "token" to Schema(type = "string", description = "One-time token from the /ma register link"),
+                                        "player_name" to Schema(type = "string", description = "Player name, used with code"),
+                                        "code" to Schema(type = "string", description = "One-time code from /ma register"),
+                                        "credential" to Schema(type = "string", description = "JSON of PublicKeyCredential.toJSON()"),
+                                        "nickname" to Schema(type = "string", description = "Name to tell passkeys apart"),
+                                    ),
+                                    required = listOf("mineauth_action"),
+                                )
+                            )
+                        ),
+                        required = true,
+                    ),
+                    responses = mapOf(
+                        "200" to Response(description = "Registration screen (HTML) for the next step, or with a notice"),
+                        "400" to Response(description = "Unknown mineauth_action"),
+                        "403" to Response(description = "Cross-site request"),
+                        "429" to Response(description = "Too many attempts"),
                     ),
                 ),
             ),
@@ -559,7 +614,9 @@ class CorePathsGenerator {
     private fun endSessionPathItem(oauthErrorSchema: Schema): PathItem {
         val summary = "End session endpoint"
         val description = "Starts RP-Initiated Logout. OpenID Connect RP-Initiated Logout 1.0. " +
-            "MineAuth keeps no server-side session, so the client discards its tokens and uses /oauth2/revoke to invalidate them."
+            "Tokens are not revoked here: the client discards its tokens and uses /oauth2/revoke to invalidate them. " +
+            "When session.enabled is true and a valid id_token_hint is sent from a browser that remembers the player, " +
+            "the player is removed from the accounts remembered in that browser."
 
         // パラメータ名と説明はGETのクエリとPOSTのフォームで共通にする
         val parameterDescriptions = mapOf(

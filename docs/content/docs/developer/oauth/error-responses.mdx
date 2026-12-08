@@ -170,7 +170,7 @@ Content-Type: application/json
 }
 ```
 
-See [Password Hashing Capacity](/docs/administrator/config/rate-limit#password-hashing-capacity).
+See [Secret Hashing Capacity](/docs/administrator/config/rate-limit#secret-hashing-capacity).
 
 ## Authorization Endpoint Errors
 
@@ -182,14 +182,13 @@ Every other error is returned by redirecting to the validated `redirect_uri` wit
 
 | Error Code | Description |
 |------------|-------------|
-| `invalid_request` | A parameter is repeated, `response_type`, `state`, or `code_challenge` is missing, `code_challenge_method` is not `S256`, `prompt` combines `none` with another value, or a login submission lacks `username` or `password`. |
+| `invalid_request` | A parameter is repeated, `response_type`, `state`, or `code_challenge` is missing, `code_challenge_method` is not `S256`, `prompt` combines `none` with another value, `max_age` is not a non-negative integer, or an authorization page form mixes actions. See [Mixed Form Submission](#mixed-form-submission). |
 | `unsupported_response_type` | `response_type` is present but is not `code`. |
 | `invalid_scope` | `scope` is missing or is not accepted. See [Scopes](./scopes#scope-validation). |
-| `login_required` | `prompt=none` was requested. MineAuth keeps no login session, so it cannot authenticate silently. |
+| `login_required` | `prompt=none` was requested. MineAuth never issues a code without displaying the consent screen, even when the browser has a remembered account. This is checked after the other parameters. |
 | `request_not_supported` | The `request` parameter is present. |
 | `request_uri_not_supported` | The `request_uri` parameter is present. |
-| `access_denied` | The player could not be authenticated. |
-| `temporarily_unavailable` | There were too many login attempts, or the server had no capacity to check the password, so the password was not evaluated. See [Login Rate Limits](./authorization#login-rate-limits). |
+| `temporarily_unavailable` | There were too many sign-in attempts or remembered account selections, so the submission was not evaluated. See [Login Rate Limits](./authorization#login-rate-limits). |
 
 See [Authorization Endpoint](./authorization#validation-order) for the order of these checks.
 
@@ -214,6 +213,22 @@ See [Authorization Endpoint](./authorization#validation-order) for the order of 
 ```
 
 When `state` itself is repeated, the error redirect has no `state` parameter.
+
+### Mixed Form Submission
+
+A form submission from the authorization page must not combine actions. The following submissions fail with `invalid_request` after the request parameters have been validated.
+
+| Submission | `error_description` |
+|------------|---------------------|
+| `username` or `password` with a `mineauth_action` other than `password` | `Credentials must not be sent with mineauth_action` |
+| An unknown value of `mineauth_action` | `Unsupported mineauth_action` |
+| `account` without `mineauth_action` | `The account parameter requires mineauth_action` |
+
+```
+?error=invalid_request&error_description=Credentials+must+not+be+sent+with+mineauth_action&state=...
+```
+
+A failed same-origin or CSRF check on `approval_start`, `approval_complete`, `select_account`, or `forget_account` is not reported to the client. MineAuth responds with `403 Forbidden` and displays the authorization page again, so the player can retry. A failed passkey sign-in, an in-game approval that has not been granted, and a form from a page written for password sign-in are not reported to the client either. The page is displayed again with a notice. See [Authorization Page Forms](./authorization#authorization-page-forms).
 
 ## References
 

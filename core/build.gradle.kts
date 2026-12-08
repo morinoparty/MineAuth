@@ -37,6 +37,8 @@ dependencies {
     compileOnly(libs.nimbus.jose.jwt)
     compileOnly(libs.bcpkix.jdk18on)
     compileOnly(libs.java.uuid.generator)
+    // passkey（WebAuthn）の検証。Paperのlibrariesで取得させる
+    compileOnly(libs.webauthn4j.core)
     compileOnly(libs.hikari)
     compileOnly(kotlin("stdlib-jdk8"))
 
@@ -75,6 +77,12 @@ dependencies {
     testImplementation(libs.nimbus.jose.jwt)
     testImplementation(libs.bcpkix.jdk18on)
     testImplementation(libs.java.uuid.generator)
+    testImplementation(libs.webauthn4j.core)
+    // passkeyの登録とログインを、ブラウザを使わずにエミュレーターで検証する
+    testImplementation(libs.webauthn4j.test) {
+        // jdk15to18版のBouncyCastleは、プロジェクトが使うjdk18on版と同じパッケージを持ち、テストのクラスパスで衝突する
+        exclude(group = "org.bouncycastle")
+    }
     testImplementation(libs.hikari)
     testImplementation(libs.luckperms.api)
     testImplementation(kotlin("stdlib-jdk8"))
@@ -260,6 +268,7 @@ val manualLibraries =
         add(libs.arrow.core.asString())
         add(libs.kotlinx.serialization.json.asString())
         add(libs.java.uuid.generator.asString())
+        add(libs.webauthn4j.core.asString())
         add(libs.hikari.asString())
         add(libs.mysql.connector.asString())
     }

@@ -88,7 +88,7 @@ class AuthorizePageOverrideTest {
     @Test
     @DisplayName("Uses the override page when it contains the placeholder")
     fun usesOverridePage() {
-        writeOverride("<title>$overrideMarker</title>${AuthorizePageRenderer.PLACEHOLDER}")
+        writeOverride("<title>$overrideMarker</title>${AuthorizePageRenderer.CAPABILITY_MARKER}${AuthorizePageRenderer.PLACEHOLDER}")
 
         val html = AuthorizePageRenderer.render(model)
 

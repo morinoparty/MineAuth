@@ -18,7 +18,6 @@ import org.koin.dsl.module
 import party.morino.mineauth.core.MineAuth
 import party.morino.mineauth.core.file.data.JwtConfig
 import party.morino.mineauth.core.file.data.MineAuthConfig
-import party.morino.mineauth.core.file.data.PasswordConfig
 import party.morino.mineauth.core.file.data.ServerConfig
 import party.morino.mineauth.core.file.utils.JwtProvider
 import party.morino.mineauth.core.file.utils.JwtTestSupport
@@ -67,7 +66,6 @@ class TokenVerifiersReloadTest {
         val config = MineAuthConfig(
             server = ServerConfig(baseUrl = baseUrl),
             jwt = JwtConfig(trustedIssuers = trustedIssuers),
-            password = PasswordConfig(pepper = "pepper"),
         )
         dataFolder.resolve("config.json").writeText(json.encodeToString(config))
         ConfigLoader().load()

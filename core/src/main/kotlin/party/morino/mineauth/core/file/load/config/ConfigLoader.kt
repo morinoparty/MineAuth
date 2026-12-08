@@ -6,6 +6,7 @@ import kotlinx.serialization.encodeToString
 import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import party.morino.mineauth.core.utils.json
+import party.morino.mineauth.core.file.data.DatabaseConfig
 import party.morino.mineauth.core.file.data.JWTConfigData
 import party.morino.mineauth.core.file.data.MineAuthConfig
 import party.morino.mineauth.core.file.data.OAuthConfigData
@@ -15,12 +16,9 @@ import party.morino.mineauth.core.file.data.isInsecureBaseUrl
 import party.morino.mineauth.core.file.data.validateBaseUrl
 import party.morino.mineauth.core.file.utils.JwtProvider
 import party.morino.mineauth.core.file.utils.TokenVerifiers
-import party.morino.mineauth.core.utils.PlayerPasswordHasher
 import party.morino.mineauth.core.web.ratelimit.CidrRange
 import party.morino.mineauth.core.web.ratelimit.OAuthRateLimits
 import java.io.File
-import java.security.SecureRandom
-import java.util.Base64
 
 /**
  * 統合設定ファイルローダー
@@ -46,8 +44,9 @@ class ConfigLoader : AbstractConfigLoader() {
         // Koinへ登録する前に検証し、不正なissuerを公開しない
         // ここで失敗するとKoinには以前の設定が残り、/mineauth reload はその設定でHTTPサーバーを再開する
         checkBaseUrl(decodedConfig.server)
+        checkSession(decodedConfig)
 
-        val config: MineAuthConfig = ensurePepper(decodedConfig)
+        val config: MineAuthConfig = decodedConfig
         // 初回のリクエストまで遅らせず、読み込みのたびにtrustedProxiesの誤りを警告するためここで作る
         val rateLimits = OAuthRateLimits(
             config.rateLimit,
@@ -55,11 +54,10 @@ class ConfigLoader : AbstractConfigLoader() {
             plugin.logger
         )
 
-        // 統合設定とパスワードハッシュ化クラスをKoinに登録
+        // 統合設定と流量制限をKoinに登録
         // 流量制限も新しいインスタンスに置き換わるので、reloadで新しい上限が適用されカウンターはリセットされる
         loadKoinModules(module {
             single { config }
-            single { PlayerPasswordHasher(config.password) }
             single { rateLimits }
         })
 
@@ -70,7 +68,7 @@ class ConfigLoader : AbstractConfigLoader() {
     /**
      * config.jsonの内容を解釈する
      *
-     * パーサーのメッセージは2行目以降にエラー位置の前後の入力を引用し、そこにはデータベースのパスワードやpepperが含まれうる。
+     * パーサーのメッセージは2行目以降にエラー位置の前後の入力を引用し、そこにはデータベースのパスワードが含まれうる。
      * 起動時の有効化の失敗ログにも /mineauth reload の報告にも残らないよう、ここで引用を取り除いた例外に置き換える
      *
      * @param text config.jsonの内容
@@ -82,6 +80,57 @@ class ConfigLoader : AbstractConfigLoader() {
     } catch (e: SerializationException) {
         // 元の例外を原因として添付するとCaused byに引用がそのまま出るため、1行目だけを持つ例外を新しく送出する
         throw ConfigParseException.of(configFile.name, e)
+    }
+
+    /**
+     * session と passkey の設定を検証する
+     * 不正な値は読み込みを失敗させ、Koinには以前の設定を残す
+     *
+     * @param config 読み込んだ設定
+     * @throws IllegalStateException 設定が不正な場合
+     */
+    private fun checkSession(config: MineAuthConfig) {
+        val problems = config.session.validate() + config.passkey.validate()
+        if (problems.isNotEmpty()) error(problems.joinToString("; "))
+        checkPasskeyOrigin(config)
+        if (!config.session.enabled) return
+        // httpではSecure属性と__Host-接頭辞を付けられないため、Cookieが盗まれやすいことを知らせる
+        if (config.server.validateBaseUrl().map(::isInsecureBaseUrl).getOrElse { false }) {
+            plugin.logger.warning(
+                "session.enabled is true but server.baseUrl does not use https, " +
+                    "so the session cookie is sent without the Secure attribute."
+            )
+        }
+        // SQLiteはサーバーごとのファイルなので、他のサーバーとは記憶したアカウントを共有しない
+        if (config.database is DatabaseConfig.SQLite) {
+            plugin.logger.info("session.enabled is true with SQLite, so remembered accounts are not shared with other servers.")
+        }
+    }
+
+    /**
+     * server.baseUrlでpasskeyを使えるか確認する
+     *
+     * WebAuthnはhttps（またはlocalhost）のオリジンでしか使えず、RP IDにIPアドレスは使えない。
+     * パスワードは廃止したので、その場合はゲーム内の承認でしかログインできないことを知らせる
+     *
+     * @param config 読み込んだ設定
+     */
+    private fun checkPasskeyOrigin(config: MineAuthConfig) {
+        val uri = config.server.validateBaseUrl().getOrNull() ?: return
+        val host = uri.host?.lowercase() ?: return
+        val isIpAddress = host.startsWith("[") || host.all { it.isDigit() || it == '.' }
+        val isLocalhost = host == "localhost" || host.endsWith(".localhost")
+        val secureContext = uri.scheme.equals("https", ignoreCase = true) || isLocalhost
+        if (!isIpAddress && secureContext) return
+        val fallback = if (config.passkey.inGameApproval) {
+            "Players can only sign in with in-game approval (/ma approve)."
+        } else {
+            "passkey.inGameApproval is false, so no player can sign in."
+        }
+        plugin.logger.warning(
+            "Passkeys do not work with server.baseUrl (${config.server.baseUrl}): " +
+                "it must use https with a domain name, or localhost. $fallback"
+        )
     }
 
     /**
@@ -116,34 +165,6 @@ class ConfigLoader : AbstractConfigLoader() {
                 )
             }
         }
-    }
-
-    /**
-     * pepperが未設定の場合にランダム生成してconfig.jsonへ保存する
-     * 起動ごとに値が変わるとパスワードを検証できなくなるため、必ずファイルに永続化する
-     *
-     * @param config 読み込んだ設定
-     * @return pepperが設定された設定
-     */
-    private fun ensurePepper(config: MineAuthConfig): MineAuthConfig {
-        if (config.password.pepper != null) return config
-
-        plugin.logger.info("Password pepper is not set. Generating a new one.")
-        val updated = config.copy(password = config.password.copy(pepper = generatePepper()))
-        // 書き戻しで未知のキーや書式が失われるため、元のファイルを退避しておく
-        configFile.copyTo(configFile.resolveSibling("${configFile.name}.bak"), overwrite = true)
-        configFile.writeText(json.encodeToString(updated))
-        return updated
-    }
-
-    /**
-     * 暗号論的乱数で32バイトのpepperを生成する
-     *
-     * @return Base64URL形式のpepper
-     */
-    private fun generatePepper(): String {
-        val bytes = ByteArray(PEPPER_BYTES).also { SecureRandom().nextBytes(it) }
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 
     /**
@@ -204,8 +225,4 @@ class ConfigLoader : AbstractConfigLoader() {
         )
     }
 
-    private companion object {
-        // pepperの長さ（バイト）
-        const val PEPPER_BYTES = 32
-    }
 }

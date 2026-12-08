@@ -29,49 +29,57 @@ import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
 import party.morino.mineauth.core.MineAuth
+import party.morino.mineauth.core.file.data.JWTConfigData
+import party.morino.mineauth.core.file.data.MineAuthConfig
 import party.morino.mineauth.core.file.data.RateLimitConfig
 import party.morino.mineauth.core.mocks.logging.RecordingLogHandler
 import party.morino.mineauth.core.web.components.auth.ClientData
 import party.morino.mineauth.core.web.ratelimit.OAuthRateLimits
-import party.morino.mineauth.core.web.router.auth.common.AuthenticationError
-import party.morino.mineauth.core.web.router.auth.common.AuthenticationResult
+import arrow.core.right
+import party.morino.mineauth.core.web.passkey.PasskeyAssertion
+import party.morino.mineauth.core.web.passkey.PasskeyService
 import party.morino.mineauth.core.web.router.auth.oauth.AuthorizeRouter.authorizeRouter
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
 /**
- * パスワードログインの流量制限のルートテスト
+ * passkeyでのログインの流量制限のルートテスト
  * テストホストの接続元は "localhost" 固定なので、全てのリクエストが同じクライアントとして数えられる
  */
 class AuthorizeRouterRateLimitTest {
     private var now = 0L
     private val logHandler = RecordingLogHandler()
     private val redirectUri = "https://app.example.com/callback"
-    private val success = AuthenticationResult.Success(UUID.fromString("00000000-0000-0000-0000-000000000001"))
-    private val failure = AuthenticationResult.Failed(AuthenticationError.INVALID_PASSWORD)
+    private val success = PasskeyAssertion(UUID.fromString("00000000-0000-0000-0000-000000000001"), "Steve", listOf("hwk", "user"))
 
-    // ブロックが始まるまでの失敗回数（IPごとの猶予の5回と、ブロックを始める6回目）
-    private val failuresUntilBlocked = 6
+    // 1分間に許すログインの試行
+    private val attemptsPerMinute = 2
 
     @BeforeEach
     fun setUp() {
         val plugin = mockk<MineAuth>(relaxed = true)
         every { plugin.logger } returns logHandler.newLogger()
         startKoin {
-            modules(module { single { plugin } })
+            modules(module {
+                single { plugin }
+                single { MineAuthConfig() }
+                single { JWTConfigData(issuer = "https://auth.example.com", keyId = UUID.randomUUID()) }
+            })
         }
-        useRateLimits(RateLimitConfig())
+        useRateLimits(RateLimitConfig(loginAttemptsPerMinutePerIp = attemptsPerMinute))
 
         val client = ClientData.PublicClientData("client", "Sample", listOf(redirectUri))
         mockkObject(OAuthService)
         every { OAuthService.getClientData(any()) } answers { client.takeIf { it.clientId == firstArg<String>() } }
-        coEvery { OAuthService.authenticateUser(any(), any(), any()) } returns failure
+        // passkeyの検証そのものは PasskeyServiceTest で確かめるので、ここでは成功させる
+        mockkObject(PasskeyService)
+        coEvery { PasskeyService.authenticate(any(), any(), any()) } returns success.right()
     }
 
     @AfterEach
     fun tearDown() {
-        unmockkObject(OAuthService)
+        unmockkObject(OAuthService, PasskeyService)
         stopKoin()
         OAuthRouter.authorizedData.clear()
     }
@@ -98,7 +106,7 @@ class AuthorizeRouterRateLimitTest {
         }
     }
 
-    /** ログインを送信する。overridesで有効なパラメータの一部を上書きできる（nullはキーごと削除する） */
+    /** passkeyでのログインを送信する。overridesで有効なパラメータの一部を上書きできる（nullはキーごと削除する） */
     private suspend fun HttpClient.login(vararg overrides: Pair<String, String?>): HttpResponse {
         val defaults = mapOf(
             "response_type" to "code",
@@ -108,8 +116,8 @@ class AuthorizeRouterRateLimitTest {
             "state" to "state-1",
             "code_challenge" to "challenge",
             "code_challenge_method" to "S256",
-            "username" to "Steve",
-            "password" to "secret",
+            "mineauth_action" to "passkey",
+            "credential" to "{}",
         )
         return submitForm(
             "/oauth2/authorize",
@@ -123,42 +131,18 @@ class AuthorizeRouterRateLimitTest {
     }
 
     @Test
-    @DisplayName("A blocked login is not evaluated and redirects with temporarily_unavailable")
-    fun blockedLoginIsNotEvaluated() = withClient { client ->
-        repeat(failuresUntilBlocked) { assertEquals("access_denied", client.login().redirectParameters()["error"]) }
+    @DisplayName("Logins over the per-IP limit are not evaluated and redirect with temporarily_unavailable")
+    fun limitedLoginIsNotEvaluated() = withClient { client ->
+        repeat(attemptsPerMinute) { assertNotNull(client.login().redirectParameters()["code"]) }
 
-        // 正しいパスワードでも、ブロック中は評価しない
-        coEvery { OAuthService.authenticateUser(any(), any(), any()) } returns success
-        val blocked = client.login()
+        val limited = client.login()
 
-        val redirect = blocked.redirectParameters()
+        val redirect = limited.redirectParameters()
         assertEquals("temporarily_unavailable", redirect["error"])
         assertEquals("state-1", redirect["state"])
-        assertEquals("1", blocked.headers[HttpHeaders.RetryAfter])
-        coVerify(exactly = failuresUntilBlocked) { OAuthService.authenticateUser(any(), any(), any()) }
-        // ログの洪水にならないよう、ブロックをログに出力しない
+        assertNotNull(limited.headers[HttpHeaders.RetryAfter])
+        coVerify(exactly = attemptsPerMinute) { PasskeyService.authenticate(any(), any(), any()) }
+        // ログの洪水にならないよう、制限をログに出力しない
         assertEquals(emptyList(), logHandler.warnings)
-
-        // ブロックが解けると評価される
-        now += 1_000
-        assertNotNull(client.login().redirectParameters()["code"])
-    }
-
-    @Test
-    @DisplayName("A busy verifier redirects with temporarily_unavailable and is not counted")
-    fun busyVerifierIsNotCounted() = withClient { client ->
-        coEvery { OAuthService.authenticateUser(any(), any(), any()) } returns AuthenticationResult.VerifierBusy
-
-        // IPごとの猶予の5回を超えて断られても、ログインの失敗としては数えない
-        repeat(failuresUntilBlocked + 2) {
-            val busy = client.login()
-            val redirect = busy.redirectParameters()
-            assertEquals("temporarily_unavailable", redirect["error"])
-            assertEquals("state-1", redirect["state"])
-            assertEquals("1", busy.headers[HttpHeaders.RetryAfter])
-        }
-
-        coEvery { OAuthService.authenticateUser(any(), any(), any()) } returns success
-        assertNotNull(client.login().redirectParameters()["code"])
     }
 }

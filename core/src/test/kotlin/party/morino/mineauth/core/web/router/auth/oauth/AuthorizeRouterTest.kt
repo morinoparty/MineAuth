@@ -38,11 +38,14 @@ import org.koin.dsl.module
 import party.morino.mineauth.api.config.PluginDirectory
 import party.morino.mineauth.core.MineAuth
 import party.morino.mineauth.core.file.data.JWTConfigData
+import party.morino.mineauth.core.file.data.MineAuthConfig
 import party.morino.mineauth.core.file.data.OAuthConfigData
 import party.morino.mineauth.core.web.components.auth.ClientData
 import party.morino.mineauth.core.web.page.AuthorizePageRenderer
 import party.morino.mineauth.core.web.ratelimit.RateLimitTestSupport
-import party.morino.mineauth.core.web.router.auth.common.AuthenticationResult
+import arrow.core.right
+import party.morino.mineauth.core.web.passkey.PasskeyAssertion
+import party.morino.mineauth.core.web.passkey.PasskeyService
 import party.morino.mineauth.core.web.router.auth.oauth.AuthorizeRouter.authorizeRouter
 import java.io.File
 import java.util.UUID
@@ -55,7 +58,7 @@ import kotlin.test.assertTrue
 
 /**
  * 認可エンドポイントのルーティングのテスト
- * Bukkitサーバーは使わず、Koinにモックのプラグインを登録し、DBとBukkitに触れるOAuthServiceをモックする
+ * Bukkitサーバーは使わず、Koinにモックのプラグインを登録し、DBに触れるOAuthServiceとPasskeyServiceの検証をモックする
  */
 class AuthorizeRouterTest {
     @TempDir
@@ -80,7 +83,7 @@ class AuthorizeRouterTest {
         // 同梱ページはフロントエンドのビルドに依存するので、上書き用ページで描画する
         File(rootDirectory, AuthorizePageRenderer.OVERRIDE_PATH).apply {
             parentFile.mkdirs()
-            writeText("<html>${AuthorizePageRenderer.PLACEHOLDER}</html>")
+            writeText("<html>${AuthorizePageRenderer.CAPABILITY_MARKER}${AuthorizePageRenderer.PLACEHOLDER}</html>")
         }
         val plugin = mockk<MineAuth>(relaxed = true)
         every { plugin.logger } returns Logger.getLogger("AuthorizeRouterTest")
@@ -94,6 +97,7 @@ class AuthorizeRouterTest {
                     single { JWTConfigData(issuer = "https://auth.example.com", keyId = UUID.randomUUID()) }
                     single { OAuthConfigData(applicationName = "MineAuth", logoUrl = "/assets/lock.svg") }
                     single { RateLimitTestSupport.disabled() }
+                    single { MineAuthConfig() }
                 },
             )
         }
@@ -101,12 +105,14 @@ class AuthorizeRouterTest {
         val client = ClientData.PublicClientData("client", "Sample", listOf(registeredRedirectUri))
         mockkObject(OAuthService)
         every { OAuthService.getClientData(any()) } answers { client.takeIf { it.clientId == firstArg<String>() } }
-        coEvery { OAuthService.authenticateUser(any(), any(), any()) } returns AuthenticationResult.Success(playerId)
+        mockkObject(PasskeyService)
+        coEvery { PasskeyService.authenticate(any(), any(), any()) } returns
+            PasskeyAssertion(playerId, "Steve", listOf("swk", "user", "mfa")).right()
     }
 
     @AfterEach
     fun tearDown() {
-        unmockkObject(OAuthService)
+        unmockkObject(OAuthService, PasskeyService)
         stopKoin()
         OAuthRouter.authorizedData.clear()
     }
@@ -168,16 +174,16 @@ class AuthorizeRouterTest {
         }
 
         @Test
-        @DisplayName("Login submission with an unregistered redirect_uri does not authenticate")
+        @DisplayName("Passkey login with an unregistered redirect_uri does not authenticate")
         fun loginWithUnregisteredRedirectUri() = withClient { client ->
             val response = client.postAuthorize(
                 "redirect_uri" to "https://evil.example",
-                "username" to "Steve",
-                "password" to "secret",
+                "mineauth_action" to "passkey",
+                "credential" to "{}",
             )
 
             assertRejectedWithoutRedirect(response)
-            coVerify(exactly = 0) { OAuthService.authenticateUser(any(), any(), any()) }
+            coVerify(exactly = 0) { PasskeyService.authenticate(any(), any(), any()) }
         }
     }
 
@@ -186,13 +192,25 @@ class AuthorizeRouterTest {
     inner class AuthorizationRequestTest {
 
         @Test
-        @DisplayName("POST without credentials renders the login page")
+        @DisplayName("POST without an action renders the login page with passkey options")
         fun postWithoutCredentialsRendersPage() = withClient { client ->
             val response = client.postAuthorize()
 
             assertEquals(HttpStatusCode.OK, response.status)
             assertEquals(ContentType.Text.Html, response.headers[HttpHeaders.ContentType]?.let(ContentType::parse)?.withoutParameters())
-            assertTrue(response.bodyAsText().contains(""""clientId":"client""""))
+            val body = response.bodyAsText()
+            assertTrue(body.contains(""""clientId":"client""""))
+            assertTrue(body.contains(""""passkeyOptions":{"challenge":""""), body)
+        }
+
+        @Test
+        @DisplayName("A password submission is not authenticated and shows password_disabled")
+        fun passwordSubmissionIsDisabled() = withClient { client ->
+            val response = client.postAuthorize("username" to "Steve", "password" to "secret")
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertTrue(response.bodyAsText().contains(""""notice":"password_disabled""""))
+            assertTrue(OAuthRouter.authorizedData.isEmpty())
         }
 
         @Test
@@ -206,7 +224,7 @@ class AuthorizeRouterTest {
     }
 
     @Nested
-    @DisplayName("Login submission")
+    @DisplayName("Passkey login")
     inner class LoginSubmissionTest {
 
         @Test
@@ -214,8 +232,8 @@ class AuthorizeRouterTest {
         fun storesGrantedScope() = withClient { client ->
             val redirect = client.postAuthorize(
                 "scope" to "openid foo offline_access",
-                "username" to "Steve",
-                "password" to "secret",
+                "mineauth_action" to "passkey",
+                "credential" to "{}",
                 "nonce" to "n-1",
             ).redirectParameters()
 
@@ -224,6 +242,7 @@ class AuthorizeRouterTest {
             assertEquals("openid offline_access", stored.scope)
             assertEquals(playerId, stored.uniqueId)
             assertEquals("n-1", stored.nonce)
+            assertEquals(listOf("swk", "user", "mfa"), stored.amr)
             // 発行される全トークンを束ねるグラントIDは、認可コードの発行時に決まる
             assertNotNull(stored.grantId)
         }
