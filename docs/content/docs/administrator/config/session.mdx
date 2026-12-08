@@ -1,0 +1,127 @@
+---
+title: Remembered Accounts
+description: Remember signed-in players in the browser and let them choose an account on the authorization page
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+When this feature is enabled, a player who signs in on the authorization page can choose to stay signed in on that browser. The next time any client sends the player to the authorization page, the page lists the remembered accounts, and the player can authorize with one of them without signing in again. One browser can remember several accounts, and the player can remove an account from the list at any time.
+
+The consent screen is still shown for every authorization request. Selecting an account on that screen is the consent, so MineAuth never issues an authorization code without displaying the page.
+
+The feature is disabled by default.
+
+## config.json Example
+
+```json5
+{
+  "session": {
+    "enabled": true,
+    "absoluteLifetimeDays": 30,
+    "maxAccountsPerBrowser": 5,
+    "rememberByDefault": true,
+    "cookieName": null,
+    "avatarMode": "external"
+  }
+}
+```
+
+The section is optional. A `config.json` without it uses the values shown above, except that `enabled` is `false`.
+
+## Session Configuration
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | boolean | `false` | Set to `true` to remember signed-in accounts and to show the account chooser |
+| `absoluteLifetimeDays` | number | `30` | Number of days a browser stays signed in, from 1 to 365. Signing in again with a passkey or in-game approval extends the period from that time |
+| `maxAccountsPerBrowser` | number | `5` | Maximum number of accounts remembered in one browser, from 1 to 10. When a new account would exceed the limit, the account that has not been used for the longest time is removed |
+| `rememberByDefault` | boolean | `true` | Initial state of the "Stay signed in on this browser" checkbox. It only sets the initial state, and the player can still clear the checkbox |
+| `cookieName` | string \| null | `null` | Name of the session cookie. With `null`, MineAuth uses `__Host-mineauth_session` when `server.baseUrl` uses https and `mineauth_session` when it uses http. A custom name must match `[A-Za-z0-9_-]{1,32}` and must not start with `__`. MineAuth adds the `__Host-` prefix itself on https |
+| `avatarMode` | string | `"external"` | `"external"` shows the player's head from the URL in `server.pictureFormat`. `"none"` shows the first letter of the player name instead and loads no external image |
+
+A value outside its range makes the configuration fail to load. During `/mineauth reload`, the previous settings then stay active.
+
+A login is remembered only when all of the following are true:
+
+- `enabled` is `true`.
+- The player signed in with a passkey (`mineauth_action=passkey`) or in-game approval (`mineauth_action=approval_complete`).
+- The player left the "Stay signed in on this browser" checkbox checked, so the page sent `remember=on`.
+- The form was submitted from the same origin as `server.baseUrl`.
+
+<Callout type="warn">
+  The checkbox shows the hint "Don't use this on shared computers." Anyone who uses the same browser later can authorize as a remembered account until it expires or is removed. Consider setting `rememberByDefault` to `false` on servers where many players share computers.
+</Callout>
+
+## Cookie
+
+MineAuth identifies the browser by one cookie with the following attributes.
+
+| Attribute | Value |
+|-----------|-------|
+| `Path` | `/` |
+| `HttpOnly` | Always set |
+| `SameSite` | `Lax` |
+| `Secure` | Set when `server.baseUrl` uses https |
+| `Domain` | Not set, so the cookie is sent only to the host that set it |
+
+The cookie holds only a random value. The remembered accounts, their authentication time, and the CSRF secret are stored in the database, and only a hash of the cookie value is stored.
+
+The cookie path is always `/`. A reverse proxy that serves several servers under path prefixes, such as `https://api.example.com/main` and `https://api.example.com/lobby`, usually removes the prefix before forwarding the request, so MineAuth cannot tell which public path it is served at. As a result, every server on the same host shares one cookie. When those servers also share one database, a player who is remembered on one server can choose the account on every other server.
+
+Use `cookieName` to separate MineAuth installations that run on the same host but must not share remembered accounts.
+
+## Requirements
+
+### server.baseUrl
+
+`server.baseUrl` must be the public origin of the authorization page, as seen by the browser. Selecting or removing an account and remembering a login are accepted only when the browser reports, through `Sec-Fetch-Site`, `Origin`, or `Referer`, that the form came from the origin of `server.baseUrl`. MineAuth does not use the `Host` header for this check, because a reverse proxy may rewrite it.
+
+If `baseUrl` does not match the address that players open, every account selection fails with a message that the page has expired, and logins are not remembered.
+
+When `enabled` is `true` and `baseUrl` uses http, MineAuth logs a warning, because the cookie is then sent without the `Secure` attribute.
+
+### Database
+
+Remembered accounts are stored in the following tables, which MineAuth creates automatically at startup.
+
+- `browser_sessions`
+- `browser_session_accounts`
+
+With MySQL, every server that uses the same database shares the remembered accounts. With SQLite, each server has its own file, so remembered accounts are not shared, and MineAuth logs a message about this at startup.
+
+## Rolling Out
+
+The feature changes how several endpoints behave, and remembered accounts are shared through the database. Enable it in the following order.
+
+1. Upgrade every server that shares the database to a version that supports remembered accounts, with `enabled` left at `false`. The tables are created at startup.
+2. Set `enabled` to `true` on the servers that should offer the account chooser, and run `/mineauth reload`.
+
+<Callout type="error" title="Upgrade every server before enabling">
+  A server that runs an earlier version does not know about passkeys, so it cannot remove remembered accounts when a player removes a passkey. Its password sign-in also fails once `user_auth_data` is dropped. Upgrade every server that shares the database together, as described in [Upgrading from Player Passwords](/docs/administrator/config/passkey#upgrading-from-player-passwords).
+</Callout>
+
+## Removing Passkeys
+
+When a player removes a passkey with `/ma passkey remove` or `/ma passkey reset`, MineAuth removes that player's remembered accounts from every browser, on every server that shares the database. The removal happens in the same database transaction as the passkey removal.
+
+A remembered account keeps the authentication method and time of the original sign-in. It is not tied to a particular passkey, so removing any one passkey signs the player out everywhere.
+
+<Callout type="warn">
+  Refresh tokens that were already issued are not revoked when a passkey is removed. A client that holds one can continue to use it until it expires. This is tracked in [issue #554](https://github.com/morinoparty/MineAuth/issues/554).
+</Callout>
+
+## Privacy
+
+With `avatarMode` set to `"external"`, the browser loads each remembered player's head from the host in `server.pictureFormat`. That host can see the IP address of the person viewing the authorization page and the UUIDs or names of the accounts remembered in that browser. The authorization page sends these requests without a `Referer`, so the host does not receive the authorization request itself.
+
+Set `avatarMode` to `"none"` to avoid any request to an external host.
+
+## Rate Limit
+
+Selecting or removing a remembered account is limited per client address by `rateLimit.sessionActionsPerMinutePerIp`. See [Rate Limiting](/docs/administrator/config/rate-limit).
+
+## Related Pages
+
+- [Authorization Endpoint](/docs/developer/oauth/authorization) - `prompt`, `max_age`, `login_hint`, and the form fields
+- [End Session Endpoint](/docs/developer/oauth/end-session) - Removing an account at logout
+- [Customizing the Authorization Page](/docs/administrator/authorization-page) - Adding the account chooser to a custom page

@@ -38,7 +38,7 @@ description: HTTP server, SSL, JWT, and OAuth configuration
 
 | Key | Type | Required | Description |
 |-----|------|----------|-------------|
-| `baseUrl` | string | Yes | Public URL of this server. It is used as the OIDC `issuer`, the `iss` claim of issued tokens, and the prefix of every endpoint published in OIDC Discovery. Set it to the proxy URL, including any path prefix, if you use a reverse proxy. See [Base URL Requirements](#base-url-requirements) |
+| `baseUrl` | string | Yes | Public URL of this server. It is used as the OIDC `issuer`, the `iss` claim of issued tokens, and the prefix of every endpoint published in OIDC Discovery. Set it to the proxy URL, including any path prefix, if you use a reverse proxy. Its host is also the passkey RP ID. See [Base URL Requirements](#base-url-requirements) and [Passkeys](/docs/administrator/config/passkey#rp-id-and-origin) |
 | `port` | number | Yes | HTTP server port number |
 | `ssl` | object | No | SSL configuration (optional) |
 | `emailFormat` | string | No | Email address format for OIDC email scope. Supports `<uuid>` and `<username>` placeholders |
@@ -56,6 +56,8 @@ OpenID Connect defines the issuer as a URL that uses the https scheme and has no
 | URL with a scheme other than https on any other host | `http://api.example.com` | Accepted with a warning in the log. Many OpenID Connect clients reject such an issuer |
 | URL with a query or fragment, including an empty one | `https://api.example.com?tenant=a` | Rejected |
 | URL that cannot be parsed, has no scheme, or has no host | `api.example.com` | Rejected |
+
+Passkeys have a stricter requirement than the table above. They work only with https and a domain name, or with `localhost`. With an http URL on any other host, or with an IP address, players can sign in only with in-game approval. See [https Requirement](/docs/administrator/config/passkey#https-requirement).
 
 A rejected value stops loading with an error that names the problem.
 
@@ -124,7 +126,7 @@ When `config.json` cannot be parsed, for example because a value has the wrong t
 
 ### Parse Errors in config.json
 
-The JSON parser describes an error in two parts. The first line gives the position of the error as an offset and a JSON path, such as `$.password.memory`. The rest quotes the `config.json` text around the error, which can contain the database password or the pepper.
+The JSON parser describes an error in two parts. The first line gives the position of the error as an offset and a JSON path, such as `$.session.absoluteLifetimeDays`. The rest quotes the `config.json` text around the error, which can contain the database password.
 
 The first line can also quote part of the file, such as the token the parser found (`but had '...'`) or a key of a map like `database.properties` in the JSON path. MineAuth therefore rebuilds the line from parts that cannot contain file content and reports it as `config.json could not be parsed: ` followed by the result:
 

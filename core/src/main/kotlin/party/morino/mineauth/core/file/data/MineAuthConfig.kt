@@ -27,11 +27,16 @@ data class MineAuthConfig(
     // Observability設定（メトリクス・トレーシング）
     val observability: ObservabilityConfig = ObservabilityConfig(),
 
-    // パスワードハッシュ設定
-    val password: PasswordConfig = PasswordConfig(),
 
     // 流量制限設定（既存のconfig.jsonに無くても既定値で読み込めるようにする）
-    val rateLimit: RateLimitConfig = RateLimitConfig()
+    val rateLimit: RateLimitConfig = RateLimitConfig(),
+
+    // ログイン済みアカウントの記憶（アカウント選択）の設定
+    val session: SessionConfig = SessionConfig(),
+
+    // passkey（WebAuthn）の設定
+    // 以前の password ブロック（プレイヤーのパスワード）は廃止した。既存のconfig.jsonに残っていても無視する
+    val passkey: PasskeyConfig = PasskeyConfig()
 )
 
 /**

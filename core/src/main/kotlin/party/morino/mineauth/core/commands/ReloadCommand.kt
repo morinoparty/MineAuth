@@ -124,7 +124,7 @@ class ReloadCommand : KoinComponent {
     /**
      * 失敗をSEVEREでログに残す
      *
-     * パーサーの例外は、2行目以降にエラー位置の前後のJSON input（データベースのパスワードやpepperを含みうる）を持つ。
+     * パーサーの例外は、2行目以降にエラー位置の前後のJSON input（データベースのパスワードを含みうる）を持つ。
      * config.jsonの解釈の失敗はConfigLoaderが1行目（オフセットとJSONパス）だけのConfigParseExceptionに置き換えているので、
      * 起動時のログと同じそのメッセージだけを残す。設定の誤りなので、スタックトレースは調査の役に立たない。
      * ConfigLoaderを経由しないパーサーの例外も、念のため入力の引用を伏せた1行目だけを残し、例外を原因として添付しない。

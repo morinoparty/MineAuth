@@ -20,6 +20,16 @@ object AuthorizationRequestValidator {
     // 他の値と併用できないprompt値
     private const val PROMPT_NONE = "none"
 
+    // 認可画面のフォームが送る、MineAuth独自のフィールド（AuthorizePostを参照）
+    private val FORM_FIELDS = listOf(
+        AuthorizePost.ACTION_FIELD,
+        AuthorizePost.ACCOUNT_FIELD,
+        AuthorizePost.CSRF_FIELD,
+        AuthorizePost.REMEMBER_FIELD,
+        AuthorizePost.CREDENTIAL_FIELD,
+        AuthorizePost.APPROVAL_CODE_FIELD,
+    )
+
     /**
      * 認可リクエストのパラメータを検証する
      *
@@ -74,10 +84,10 @@ object AuthorizationRequestValidator {
         val codeChallenge = read("code_challenge")
         val codeChallengeMethod = read("code_challenge_method")
         val nonce = read("nonce")
-        // ログインの送信も同じ検証を通るので、認証情報の重複もここで拒否する
-        // 値は使わない（空白だけのパスワードも有効なので、ルーターがnonEmptyValueで読み取る）
-        read("username")
-        read("password")
+        val maxAge = read("max_age")
+        val loginHint = read("login_hint")
+        // 認可画面のフォームが送る値も、重複していればどれを使うべきか判断できないので拒否する
+        FORM_FIELDS.forEach { read(it) }
 
         // OIDC Core 1.0 Section 6.1 / 6.2: 未対応のパラメータは無視せず拒否する
         ensure(request == null) {
@@ -88,13 +98,16 @@ object AuthorizationRequestValidator {
         }
 
         // OIDC Core 1.0 Section 3.1.2.1: noneは他の値と併用できない
-        // SSOセッションを持たないのでprompt=noneは必ずログインが必要になる。login等は常に画面を出すので満たしている
-        val prompts = prompt?.split(" ")?.filter { it.isNotBlank() }.orEmpty()
-        if (PROMPT_NONE in prompts) {
-            ensure(prompts.size == 1) {
-                redirectError(OAuthErrorCode.INVALID_REQUEST, "The prompt value none cannot be combined with other values")
+        val prompts = prompt?.split(" ")?.filter { it.isNotBlank() }.orEmpty().toSet()
+        ensure(PROMPT_NONE !in prompts || prompts.size == 1) {
+            redirectError(OAuthErrorCode.INVALID_REQUEST, "The prompt value none cannot be combined with other values")
+        }
+
+        // OIDC Core 1.0 Section 3.1.2.1: max_ageは0以上の整数（秒）
+        val maxAgeSeconds = maxAge?.let { value ->
+            ensureNotNull(value.toLongOrNull()?.takeIf { it >= 0 }) {
+                redirectError(OAuthErrorCode.INVALID_REQUEST, "The max_age parameter must be a non-negative integer")
             }
-            raise(redirectError(OAuthErrorCode.LOGIN_REQUIRED, "The user is not authenticated"))
         }
 
         // RFC 6749 Section 4.1.2.1: 欠落はinvalid_request、未対応の値はunsupported_response_type
@@ -126,6 +139,13 @@ object AuthorizationRequestValidator {
             redirectError(OAuthErrorCode.INVALID_REQUEST, "This server only supports S256 code_challenge_method")
         }
 
+        // OIDC Core 1.0 Section 3.1.2.6: 同意を記憶しないので、画面を出さずに認可コードを発行することはない。
+        // ブラウザにログイン状態があっても常にlogin_requiredを返し、どのアカウントを記憶しているかを応答から読み取らせない。
+        // 他のエラーより後に判定し、response_type・state・スコープ・PKCEの誤りを先に知らせる
+        ensure(PROMPT_NONE !in prompts) {
+            redirectError(OAuthErrorCode.LOGIN_REQUIRED, "The user is not authenticated")
+        }
+
         ValidatedAuthorizeRequest(
             clientId = client.clientId,
             clientName = client.clientName,
@@ -136,17 +156,11 @@ object AuthorizationRequestValidator {
             // validatePKCEを通過しているのでnullにはならない
             codeChallengeMethod = checkNotNull(codeChallengeMethod),
             nonce = nonce,
+            prompts = prompts,
+            maxAge = maxAgeSeconds,
+            loginHint = loginHint,
         )
     }
-
-    /**
-     * POSTがログインの送信かどうかを判定する
-     * 認可リクエストをフォームで送るRPと、ログインフォームが同じURLへ送信するため、認証情報の有無で区別する
-     *
-     * @param params フォームのパラメータ
-     * @return usernameまたはpasswordが含まれていればtrue
-     */
-    fun isLoginSubmission(params: Parameters): Boolean = "username" in params || "password" in params
 
     /**
      * ログインの送信の認証情報を取得する

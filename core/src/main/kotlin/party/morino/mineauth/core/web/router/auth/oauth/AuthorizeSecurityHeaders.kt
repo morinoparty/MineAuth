@@ -7,8 +7,8 @@ import io.ktor.server.response.header
 /**
  * 認可エンドポイントの全レスポンスに付けるセキュリティヘッダー
  *
- * RFC 9700 Section 4.16: 認可画面はMinecraftのパスワードを受け取るので、iframeに埋め込まれると
- * クリックジャッキングで認証情報や同意を騙し取られる。エラー応答も対象にするため、ハンドラより前に設定する
+ * RFC 9700 Section 4.16: 認可画面とpasskeyの登録画面はiframeに埋め込まれると
+ * クリックジャッキングで同意や登録を騙し取られる。エラー応答も対象にするため、ハンドラより前に設定する
  *
  * カスタムテンプレートがインラインや外部のリソースを使えるよう、CSPはframe-ancestorsだけを指定する
  */
@@ -20,5 +20,8 @@ val AuthorizeSecurityHeaders = createRouteScopedPlugin("AuthorizeSecurityHeaders
         call.response.header("X-Frame-Options", "DENY")
         // ユーザーごとの認可画面や認可コード付きのリダイレクトをキャッシュさせない
         call.response.header(HttpHeaders.CacheControl, "no-store")
+        // stateやclient_idを含むURLを外部のサイト（頭の画像など）へ送らない
+        // no-referrerにすると、フォームの送信でOriginがnullになり同一オリジンを確認できなくなるため、same-originにする
+        call.response.header("Referrer-Policy", "same-origin")
     }
 }

@@ -18,7 +18,6 @@ import org.koin.dsl.module
 import party.morino.mineauth.core.MineAuth
 import party.morino.mineauth.core.file.data.DatabaseConfig
 import party.morino.mineauth.core.file.data.MineAuthConfig
-import party.morino.mineauth.core.file.data.PasswordConfig
 import party.morino.mineauth.core.file.load.config.ConfigLoader
 import party.morino.mineauth.core.utils.json
 import java.io.File
@@ -74,7 +73,7 @@ class DatabaseConnectorReloadTest {
      * config.jsonを書き込み、/mineauth reload と同じくConfigLoaderで読み直して接続する
      */
     private fun reloadWith(database: DatabaseConfig) {
-        val config = MineAuthConfig(database = database, password = PasswordConfig(pepper = "pepper"))
+        val config = MineAuthConfig(database = database)
         dataFolder.resolve("config.json").writeText(json.encodeToString(config))
         ConfigLoader().load()
         connector.connect()

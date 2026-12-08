@@ -1,0 +1,87 @@
+---
+title: Signing In
+description: How players register a passkey and sign in on the authorization page
+icon: FingerprintPattern
+---
+
+Players sign in to websites that use MineAuth with a passkey, or by approving the sign-in in game. MineAuth has no player passwords. This page describes the steps for players. See [Passkeys](/docs/administrator/config/passkey) for the server settings.
+
+## Registering a Passkey
+
+A passkey is stored in the player's password manager, phone, or security key. A player registers it from inside the game, because being logged in to the Minecraft server proves who the player is.
+
+1. Join the Minecraft server and run the following command.
+
+   ```
+   /ma register
+   ```
+
+2. MineAuth shows a **[Register passkey]** link and a code such as `ABCD-EFGH`.
+   - On the same computer, click the link. The registration page opens and checks the link automatically.
+   - On another device, such as a phone, open `<baseUrl>/passkey/enroll` and enter the player name and the code.
+3. On the registration page, optionally enter a name for the passkey, such as "Phone", and click the button to create the passkey. The browser or the device asks for confirmation.
+4. The page reports that the passkey is registered. It can be closed.
+
+The link and the code expire after 15 minutes and can be used once. Running `/ma register` again makes the previous link and code invalid. Never share them with anyone, because they let anyone register a passkey for the player.
+
+If the page reports that the link or code is invalid, or that registration failed, run `/ma register` again to get a new one.
+
+A player can register up to `passkey.maxPasskeysPerPlayer` passkeys (10 by default), for example one per device. A device that already has a passkey for the player cannot register a second one.
+
+## Signing In
+
+When a website sends the player to the authorization page, the player signs in in one of the following ways.
+
+### With a Passkey
+
+Click the passkey button and choose the passkey in the browser. No player name is needed, because the passkey identifies the player.
+
+### With In-game Approval
+
+Use this when the device cannot use passkeys, or before a passkey is registered. The server may have turned this option off.
+
+1. Choose to approve in game. The page shows a code.
+2. In game, run the command shown on the page.
+
+   ```
+   /ma approve <code>
+   ```
+
+3. MineAuth shows which website is asking to sign in. If it is the website you are signing in to, click **[Approve]**.
+4. Return to the browser. The page continues automatically, or click the button to continue.
+
+The code is valid for 10 minutes.
+
+:::warning[Only approve your own codes]
+Approving a code signs in the browser that shows it as you. Never run `/ma approve` with a code that someone else gave you, even if they claim to be staff.
+:::
+
+### Staying Signed In
+
+When the server enables [remembered accounts](/docs/administrator/config/session), the page offers "Stay signed in on this browser". The next time, the player can choose the account from a list instead of signing in again. Some websites still ask the player to sign in again with a passkey or in-game approval.
+
+## Managing Passkeys
+
+| Command | Description |
+|---------|-------------|
+| `/ma passkey list` | Lists your passkeys with their name, the date they were added, and when they were last used. Click **[Remove]** next to a passkey to fill in the remove command |
+| `/ma passkey remove <id>` | Removes one passkey. `<id>` is the identifier shown by `/ma passkey list` |
+| `/ma passkey reset` | Asks for confirmation, then removes all of your passkeys with `/ma passkey reset confirm` |
+
+Removing a passkey also signs you out of every browser that remembers you. Remove a passkey when you lose the device that holds it, and register a new one with `/ma register`.
+
+Removing a passkey from MineAuth does not delete it from the device. Delete it in the device's password manager as well, or it will keep being offered and fail.
+
+## Command Reference
+
+None of these commands needs a permission. They can only be run by a player.
+
+| Command | Description |
+|---------|-------------|
+| `/ma register` | Get a link and a code to register a passkey |
+| `/ma approve <code>` | Approve a sign-in shown on the authorization page |
+| `/ma passkey list` | List your passkeys |
+| `/ma passkey remove <id>` | Remove a passkey |
+| `/ma passkey reset` | Remove all of your passkeys |
+
+`/ma change` has been removed together with player passwords.

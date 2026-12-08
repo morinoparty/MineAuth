@@ -17,7 +17,6 @@ import org.koin.dsl.module
 import party.morino.mineauth.core.MineAuth
 import party.morino.mineauth.core.file.data.JWTConfigData
 import party.morino.mineauth.core.file.data.MineAuthConfig
-import party.morino.mineauth.core.file.data.PasswordConfig
 import party.morino.mineauth.core.file.data.ServerConfig
 import party.morino.mineauth.core.mocks.logging.RecordingLogHandler
 import party.morino.mineauth.core.utils.json
@@ -57,12 +56,10 @@ class ConfigLoaderTest {
 
     /**
      * 指定したbaseUrlのconfig.jsonを書き込む
-     * pepperの生成による書き戻しが起きないよう、pepperは設定しておく
      */
     private fun writeConfig(baseUrl: String) {
         val config = MineAuthConfig(
             server = ServerConfig(baseUrl = baseUrl),
-            password = PasswordConfig(pepper = "pepper"),
         )
         dataFolder.resolve("config.json").writeText(json.encodeToString(config))
     }
@@ -84,10 +81,10 @@ class ConfigLoaderTest {
     @Test
     @DisplayName("A parse error next to a secret fails without quoting the secret")
     fun parseErrorDoesNotQuoteTheSecret() {
-        val secret = "S3cr3tPepperValue"
-        // pepperの直後の数値の項目に、数値でない値を書いたconfig.json
+        val secret = "S3cr3tDatabasePassword"
+        // データベースのパスワードの直後の数値の項目に、数値でない値を書いたconfig.json
         // （isLenientの設定ではカンマの抜けなどは受け入れられるため、型の誤りでパーサーを失敗させる）
-        val text = """{"password":{"pepper":"$secret","memory":"lots"}}"""
+        val text = """{"database":{"type":"mysql","password":"$secret","port":"lots"}}"""
         dataFolder.resolve("config.json").writeText(text)
         // 前提: パーサーのメッセージそのものは、エラー位置の前後としてパスワードを引用する
         val parserFailure = assertThrows<SerializationException> { json.decodeFromString<MineAuthConfig>(text) }
@@ -97,7 +94,7 @@ class ConfigLoaderTest {
 
         // オフセットとJSONパスは残す
         assertContains(failure.message.orEmpty(), "offset")
-        assertContains(failure.message.orEmpty(), "at path: \$.password.memory")
+        assertContains(failure.message.orEmpty(), "at path: \$.database.port")
         // 原因を添付せず、ログに出るスタックトレースの全文にも引用が残らない
         assertNull(failure.cause)
         assertFalse(secret in failure.stackTraceToString(), failure.stackTraceToString())

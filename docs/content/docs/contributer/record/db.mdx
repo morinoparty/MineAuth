@@ -3,14 +3,9 @@ title: Database
 description: Database record data reference
 ---
 
-## UserAuthData
+## UserAuthData (removed)
 
-Table for managing user authentication information.
-
-| Column Name | Type | Example | Description |
-|-------------|------|---------|-------------|
-| uuid | VARCHAR(36) PK | `550e8400-e29b-41d4-a716-446655440000` | Player's Minecraft UUID |
-| password | VARCHAR(255) | `$argon2id$v=19$...` | Password hashed with Argon2id |
+Earlier versions stored player password hashes in the table `user_auth_data`. Player passwords have been replaced by passkeys, and at startup `DatabaseMigrator` runs `DROP TABLE IF EXISTS user_auth_data` in its own transaction. The statement is safe to repeat and safe when several servers start at the same time. The data cannot be restored. See [Upgrading from Player Passwords](/docs/administrator/config/passkey#upgrading-from-player-passwords).
 
 ---
 
@@ -122,15 +117,119 @@ Table for managing service account tokens. Stores metadata for JWT tokens issued
 
 ---
 
+## BrowserSessions
+
+Table `browser_sessions` for browsers that remember signed-in accounts. See [Remembered Accounts](/docs/administrator/config/session). Times are stored as epoch milliseconds.
+
+| Column Name | Type | Example | Description |
+|-------------|------|---------|-------------|
+| id | VARCHAR(36) PK | `019234ab-...` | Internal ID (UUIDv7). Never sent to the browser |
+| handle_hash | VARCHAR(64) UNIQUE | `a1b2c3d4...` | SHA-256 of the random value in the session cookie |
+| csrf_secret | VARCHAR(64) | `9f8e7d6c...` | HMAC key for the CSRF token of this session |
+| created_at | BIGINT | `1765180800000` | Creation time |
+| last_seen_at | BIGINT | `1765184400000` | Last time the session was used |
+| expires_at | BIGINT INDEX | `1767772800000` | Absolute expiry. Extended when the player signs in again with a passkey or in-game approval |
+
+---
+
+## BrowserSessionAccounts
+
+Table `browser_session_accounts` for the accounts remembered in a browser. The authorization page sends only `id` (the slot ID), never the player UUID.
+
+| Column Name | Type | Example | Description |
+|-------------|------|---------|-------------|
+| id | VARCHAR(43) PK | `kQ3v...` | Slot ID, a 256-bit random value in base64url |
+| browser_session_id | VARCHAR(36) FK | `019234ab-...` | Browser session (references BrowserSessions) |
+| player_uuid | VARCHAR(36) INDEX | `550e8400-...` | Player's Minecraft UUID |
+| display_name | VARCHAR(16) | `Steve` | Player name at the time of the login |
+| auth_time | BIGINT | `1765180800000` | Time the player signed in with a passkey or in-game approval. Used as `auth_time` in the ID Token |
+| amr | VARCHAR(64) | `swk user mfa` | Authentication methods (RFC 8176), separated by spaces. Used as `amr` in the ID Token |
+| created_at | BIGINT | `1765180800000` | Creation time |
+| last_used_at | BIGINT | `1765184400000` | Last time the account was selected. The least recently used account is removed when a browser exceeds `session.maxAccountsPerBrowser` |
+| revoked_at | BIGINT NULL | `NULL` | Revocation time, set when the player removes a passkey and when the account is removed. NULL while the account is valid |
+
+`(browser_session_id, player_uuid)` is unique, so a player is remembered at most once per browser. Expired sessions, and revoked accounts after a retention period, are deleted by the same periodic cleanup as revoked tokens.
+
+Both tables are created by `DatabaseMigrator` at startup. When several servers start at the same time and table creation fails, it is retried once.
+
+---
+
+## PasskeyUsers
+
+Table `passkey_users` for players who use passkeys (WebAuthn users). A row is created by `/ma register`. Times are stored as epoch milliseconds.
+
+| Column Name | Type | Example | Description |
+|-------------|------|---------|-------------|
+| player_uuid | VARCHAR(36) PK | `550e8400-...` | Player's Minecraft UUID |
+| user_handle | VARCHAR(43) UNIQUE | `Zx9...` | WebAuthn `user.id`, a 32-byte random value in base64url. The UUID is not used, so that the authenticator does not store it |
+| last_known_name | VARCHAR(16) | `Steve` | Player name, updated each time the player runs `/ma register` |
+| created_at | BIGINT | `1765180800000` | Creation time |
+
+---
+
+## PasskeyCredentials
+
+Table `passkey_credentials` for registered passkeys.
+
+| Column Name | Type | Example | Description |
+|-------------|------|---------|-------------|
+| credential_id_hash | VARCHAR(64) PK | `a1b2c3d4...` | SHA-256 of the credential ID. `/ma passkey list` shows its first 8 characters as the ID |
+| credential_id | VARCHAR(1400) | `AbC...` | Credential ID in base64url |
+| player_uuid | VARCHAR(36) INDEX | `550e8400-...` | Owner |
+| rp_id | VARCHAR(253) | `api.example.com` | RP ID at registration. A passkey whose RP ID differs from the current one is not accepted |
+| attested_credential_data | BINARY(2048) | - | Public key and related data, in the webauthn4j format |
+| sign_count | BIGINT | `0` | Signature counter, used to detect cloned authenticators |
+| uv_initialized | BOOLEAN | `true` | Whether user verification was performed at registration |
+| backup_eligible | BOOLEAN | `true` | BE flag. `true` for passkeys that can be synced, which sign in with `amr` `swk` |
+| backup_state | BOOLEAN | `true` | BS flag. Whether the passkey is currently synced |
+| nickname | VARCHAR(64) | `Phone` | Name entered on the registration page. `Passkey` when empty |
+| created_at | BIGINT | `1765180800000` | Registration time |
+| last_used_at | BIGINT NULL | `1765184400000` | Last sign-in time. NULL if never used |
+| revoked_at | BIGINT NULL | `NULL` | Removal time, set by `/ma passkey remove` and `/ma passkey reset`. NULL while the passkey is valid |
+
+---
+
+## PasskeyEnrollmentTokens
+
+Table `passkey_enrollment_tokens` for the one-time links and codes issued by `/ma register`. Only hashes are stored. A conditional update uses each row at most once, even when several servers share the database.
+
+| Column Name | Type | Example | Description |
+|-------------|------|---------|-------------|
+| token_hash | VARCHAR(64) PK | `a1b2c3d4...` | SHA-256 of the token in the link |
+| code_hash | VARCHAR(64) UNIQUE | `9f8e7d6c...` | SHA-256 of the code for another device |
+| player_uuid | VARCHAR(36) INDEX | `550e8400-...` | Player who ran `/ma register` |
+| player_name | VARCHAR(16) | `Steve` | Player name at that time |
+| created_at | BIGINT | `1765180800000` | Issue time |
+| expires_at | BIGINT INDEX | `1765181700000` | Expiry, 15 minutes after issue |
+| consumed_at | BIGINT NULL | `NULL` | Time the link or code was used |
+
+---
+
+## LoginApprovals
+
+Table `login_approvals` for in-game approvals (`/ma approve <code>`). The approval can be used only by the browser that displayed the code, for the same authorization request.
+
+| Column Name | Type | Example | Description |
+|-------------|------|---------|-------------|
+| code_hash | VARCHAR(64) PK | `a1b2c3d4...` | SHA-256 of the code |
+| browser_hash | VARCHAR(64) | `9f8e7d6c...` | SHA-256 of the value in the approval cookie of the browser |
+| request_hash | VARCHAR(64) | `0a1b2c3d...` | SHA-256 of the authorization request |
+| client_name | VARCHAR(255) | `My OAuth App` | Client name shown to the player in game |
+| approved_uuid | VARCHAR(36) NULL | `550e8400-...` | Player who approved. NULL until approved |
+| approved_name | VARCHAR(16) NULL | `Steve` | Name of that player |
+| created_at | BIGINT | `1765180800000` | Creation time |
+| expires_at | BIGINT INDEX | `1765181400000` | Expiry, 10 minutes after creation |
+| approved_at | BIGINT NULL | `NULL` | Approval time |
+| consumed_at | BIGINT NULL | `NULL` | Time the browser used the approval |
+
+Expired rows of `passkey_enrollment_tokens` and `login_approvals` are deleted by the same periodic cleanup as revoked tokens. The four passkey tables are created by `DatabaseMigrator` at startup.
+
+---
+
 ## ER Diagram
 
 ```mermaid
 erDiagram
-    UserAuthData {
-        VARCHAR(36) uuid PK
-        VARCHAR(255) password
-    }
-
     RevokedTokens {
         VARCHAR(36) token_id PK "jti claim"
         VARCHAR(20) token_type "access_token/refresh_token"
@@ -182,7 +281,76 @@ erDiagram
         BOOLEAN revoked "default false"
     }
 
+    BrowserSessions {
+        VARCHAR(36) id PK "UUIDv7"
+        VARCHAR(64) handle_hash "SHA-256, unique"
+        VARCHAR(64) csrf_secret
+        BIGINT created_at
+        BIGINT last_seen_at
+        BIGINT expires_at
+    }
+
+    BrowserSessionAccounts {
+        VARCHAR(43) id PK "slot ID"
+        VARCHAR(36) browser_session_id FK
+        VARCHAR(36) player_uuid
+        VARCHAR(16) display_name
+        BIGINT auth_time
+        VARCHAR(64) amr
+        BIGINT created_at
+        BIGINT last_used_at
+        BIGINT revoked_at "nullable"
+    }
+
+    PasskeyUsers {
+        VARCHAR(36) player_uuid PK
+        VARCHAR(43) user_handle "unique"
+        VARCHAR(16) last_known_name
+        BIGINT created_at
+    }
+
+    PasskeyCredentials {
+        VARCHAR(64) credential_id_hash PK "SHA-256"
+        VARCHAR(1400) credential_id
+        VARCHAR(36) player_uuid
+        VARCHAR(253) rp_id
+        BINARY attested_credential_data
+        BIGINT sign_count
+        BOOLEAN uv_initialized
+        BOOLEAN backup_eligible
+        BOOLEAN backup_state
+        VARCHAR(64) nickname
+        BIGINT created_at
+        BIGINT last_used_at "nullable"
+        BIGINT revoked_at "nullable"
+    }
+
+    PasskeyEnrollmentTokens {
+        VARCHAR(64) token_hash PK "SHA-256"
+        VARCHAR(64) code_hash "SHA-256, unique"
+        VARCHAR(36) player_uuid
+        VARCHAR(16) player_name
+        BIGINT created_at
+        BIGINT expires_at
+        BIGINT consumed_at "nullable"
+    }
+
+    LoginApprovals {
+        VARCHAR(64) code_hash PK "SHA-256"
+        VARCHAR(64) browser_hash
+        VARCHAR(64) request_hash
+        VARCHAR(255) client_name
+        VARCHAR(36) approved_uuid "nullable"
+        VARCHAR(16) approved_name "nullable"
+        BIGINT created_at
+        BIGINT expires_at
+        BIGINT approved_at "nullable"
+        BIGINT consumed_at "nullable"
+    }
+
     Accounts ||--o{ OAuthClients : "issues"
     OAuthClients ||--|{ OAuthClientRedirectUris : "has"
     Accounts ||--o{ ServiceAccountTokens : "owns"
+    BrowserSessions ||--o{ BrowserSessionAccounts : "remembers"
+    PasskeyUsers ||--o{ PasskeyCredentials : "owns"
 ```

@@ -10,6 +10,7 @@ import org.koin.core.component.get
 import party.morino.mineauth.api.config.PluginDirectory
 import party.morino.mineauth.core.MineAuth
 import party.morino.mineauth.core.web.router.auth.data.AuthorizePageModel
+import party.morino.mineauth.core.web.router.auth.data.EnrollPageModel
 import java.io.File
 
 /**
@@ -21,6 +22,8 @@ import java.io.File
  *
  * プラグインディレクトリに `web/authorize.html` を置くと、JAR同梱のHTMLの代わりにそれを使う。
  * サーバーごとにデザインを変えた認可画面を、プラグインを再ビルドせずに差し替えるための仕組み
+ *
+ * passkeyの登録画面も同じHTMLで描く。ビューモデルの page で画面を区別する
  */
 object AuthorizePageRenderer : KoinComponent {
     // Gradleのフロントエンドビルドタスクがクラスパスに配置するHTML
@@ -31,6 +34,9 @@ object AuthorizePageRenderer : KoinComponent {
 
     // index.html にあるプレースホルダ。タグごと一致させて、バンドル中の文字列を誤って置換しないようにする
     internal const val PLACEHOLDER = """<script id="mineauth-model" type="application/json">__MINEAUTH_MODEL__</script>"""
+
+    // パスワードを廃止した後の画面であることを示す印。パスワードのフォームしか持たない以前のテンプレートを使わないようにする
+    internal const val CAPABILITY_MARKER = """<meta name="mineauth-capabilities" content="passkey-v1">"""
 
     // nullのnonceはキーごと省略し、フロント側で「存在しない」と判定できるようにする
     private val pageJson = Json {
@@ -68,14 +74,32 @@ object AuthorizePageRenderer : KoinComponent {
     fun render(model: AuthorizePageModel): String = render(currentTemplate(), model)
 
     /**
+     * ビューモデルを埋め込んだpasskeyの登録画面のHTMLを返す
+     *
+     * @param model 登録画面に表示するデータ
+     * @return クライアントに返すHTML
+     */
+    fun render(model: EnrollPageModel): String =
+        embed(currentTemplate(), pageJson.encodeToString(EnrollPageModel.serializer(), model))
+
+    /**
      * 指定したテンプレートにビューモデルを埋め込む
      *
      * @param template プレースホルダを含むHTML
      * @param model 認可画面に表示するデータ
      * @return プレースホルダを置き換えたHTML
      */
-    internal fun render(template: String, model: AuthorizePageModel): String {
-        val payload = escapeForScript(pageJson.encodeToString(AuthorizePageModel.serializer(), model))
+    internal fun render(template: String, model: AuthorizePageModel): String =
+        embed(template, pageJson.encodeToString(AuthorizePageModel.serializer(), model))
+
+    /**
+     * テンプレートのプレースホルダをビューモデルのJSONで置き換える
+     *
+     * @param template プレースホルダを含むHTML
+     * @param json エンコード済みのビューモデル
+     */
+    private fun embed(template: String, json: String): String {
+        val payload = escapeForScript(json)
         return template.replaceFirst(
             PLACEHOLDER,
             """<script id="mineauth-model" type="application/json">$payload</script>""",
@@ -86,17 +110,18 @@ object AuthorizePageRenderer : KoinComponent {
      * 上書き用テンプレートとして使えるか検査する
      *
      * プレースホルダが無いHTMLを使うと、ビューモデルが埋め込まれず画面が読み込みエラーになる。
-     * 気付かないまま壊れた画面を出さないよう、その場合は使わずにJAR同梱のHTMLへ戻す
+     * passkeyに対応する印が無いHTMLは、廃止したパスワードのフォームしか持たず誰もログインできなくなる。
+     * 気付かないまま壊れた画面を出さないよう、どちらの場合も使わずにJAR同梱のHTMLへ戻す
      *
      * @param html 上書き用ファイルの内容
      * @return 使える場合はHTML、使えない場合は理由
      */
-    internal fun validateOverride(html: String): Either<String, String> =
-        if (html.contains(PLACEHOLDER)) {
-            html.right()
-        } else {
-            "it does not contain the model placeholder ($PLACEHOLDER)".left()
-        }
+    internal fun validateOverride(html: String): Either<String, String> = when {
+        !html.contains(PLACEHOLDER) -> "it does not contain the model placeholder ($PLACEHOLDER)".left()
+        !html.contains(CAPABILITY_MARKER) ->
+            "it does not support passkeys (missing $CAPABILITY_MARKER). Rebuild it from the current template".left()
+        else -> html.right()
+    }
 
     /**
      * 今回のリクエストで使うテンプレートを返す

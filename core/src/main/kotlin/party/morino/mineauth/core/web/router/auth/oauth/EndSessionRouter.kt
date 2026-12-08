@@ -4,6 +4,7 @@ import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
 import com.auth0.jwt.exceptions.JWTVerificationException
+import com.auth0.jwt.interfaces.DecodedJWT
 import io.ktor.http.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
@@ -11,7 +12,9 @@ import io.ktor.server.routing.*
 import io.opentelemetry.api.trace.Span
 import party.morino.mineauth.core.file.utils.JwtProvider
 import party.morino.mineauth.core.web.components.auth.ClientData
+import party.morino.mineauth.core.web.session.BrowserSessionService
 import party.morino.mineauth.core.web.telemetry.TelemetryAttributes
+import java.util.UUID
 
 /**
  * OpenID Connect RP-Initiated Logout 1.0 エンドポイント
@@ -19,9 +22,12 @@ import party.morino.mineauth.core.web.telemetry.TelemetryAttributes
  * クライアントがユーザーのログアウトを開始するためのエンドポイント
  * https://openid.net/specs/openid-connect-rpinitiated-1_0.html
  *
- * このOPはJWTベースのステートレス設計であり、サーバー側セッションを持たない。
- * ログアウトはクライアント側でトークンを破棄する責務となる。
+ * トークンはJWTベースのステートレス設計で、ここでは失効させない。トークンの破棄はクライアントの責務となる。
  * サーバー側でのトークン失効が必要な場合は、先に /oauth2/revoke を呼び出すこと。
+ *
+ * 認可画面のアカウント選択（session.enabled）では、ブラウザにログイン済みのアカウントを記憶している。
+ * 有効なid_token_hintとCookieの両方がある場合は、そのID Tokenのプレイヤーをこのブラウザから外す。
+ * id_token_hintが無い場合は、他のサイトから勝手にログアウトさせられないよう、ブラウザの状態を変えない
  */
 object EndSessionRouter {
 
@@ -59,13 +65,13 @@ object EndSessionRouter {
         // id_token_hintが提供された場合、検証してクライアントを特定
         var validatedClientId: String? = null
         if (idTokenHint != null) {
-            val audience = verifyIdTokenHint(idTokenHint)
-            if (audience == null) {
+            val verified = verifyIdTokenHint(idTokenHint)
+            if (verified == null) {
                 // ID Tokenが無効な場合、エラーレスポンス
                 call.respondOAuthError(OAuthErrorCode.INVALID_REQUEST, "Invalid id_token_hint")
                 return
             }
-            validatedClientId = when (val selected = selectClientId(audience, requestedClientId)) {
+            validatedClientId = when (val selected = selectClientId(verified.audience.orEmpty(), requestedClientId)) {
                 is Either.Left -> {
                     call.respondOAuthError(OAuthErrorCode.INVALID_REQUEST, selected.value)
                     return
@@ -74,6 +80,9 @@ object EndSessionRouter {
             }
             // テレメトリ: 検証済みクライアントIDをサーバースパンに記録する
             Span.current().setAttribute(TelemetryAttributes.CLIENT_ID, validatedClientId)
+
+            // ID Tokenのプレイヤーを、このブラウザに記憶したアカウントから外す
+            forgetRememberedAccount(verified.subject)
         }
 
         // リダイレクト先がない場合、ログアウト完了メッセージを返す
@@ -99,17 +108,29 @@ object EndSessionRouter {
     }
 
     /**
-     * ID Token Hintを検証してaudクレームを取得する
+     * ID Tokenのプレイヤーを、このブラウザに記憶したアカウントから外す
+     * 外せなくてもログアウトの応答は続ける（記憶したアカウントは期限切れか、各アカウントの削除で外せる）
+     *
+     * @param subject ID Tokenのsub（プレイヤーのUUID）
+     */
+    private suspend fun RoutingContext.forgetRememberedAccount(subject: String?) {
+        val playerUuid = subject?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return
+        val resolved = BrowserSessionService.resolve(call).resolved ?: return
+        BrowserSessionService.forget(call, resolved, null, playerUuid)
+    }
+
+    /**
+     * ID Token Hintを検証する
      *
      * 署名・issuer・種別を必ず検証する（JWT.decode()を使わず、未検証のクレームを扱わない）
      * OIDC RP-Initiated Logout仕様: ログアウト時点でID Tokenが期限切れである可能性があるため、
      * 一定期間内の期限切れは許容する
      *
      * @param idTokenHint 検証するID Token
-     * @return audクレームの値、検証失敗時はnull
+     * @return 検証済みのID Token、検証失敗時はnull
      */
-    private fun verifyIdTokenHint(idTokenHint: String): List<String>? = try {
-        JwtProvider.idTokenHintVerifier.verify(idTokenHint).audience.orEmpty()
+    private fun verifyIdTokenHint(idTokenHint: String): DecodedJWT? = try {
+        JwtProvider.idTokenHintVerifier.verify(idTokenHint)
     } catch (e: JWTVerificationException) {
         // 署名不正・issuer不一致・ID Token以外の種別 → 無効
         null
