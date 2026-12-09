@@ -12,9 +12,12 @@ In-game messages are managed with translation keys, and message text is never wr
 | `core/src/main/resources/translate/ja_JP.properties` | Japanese translations |
 | `core/src/main/resources/translate/en_US.properties` | English translations (also the fallback for unsupported languages) |
 | `core/.../i18n/TranslationManager.kt` | Interface for loading, unregistering, and reloading translations |
+| `core/.../file/data/TranslationConfig.kt` | `translation` section of `config.json` (`defaultLocale`) |
 | `core/.../i18n/Translations.kt` | Functions that build messages in the recipient's language |
 
-The language is determined by the recipient. For a player it is the client language, and for anything else, such as the console, it is `en_US`. Any language other than `ja_JP` and `en_US` falls back to `en_US`.
+The language is determined by the recipient. For a player it is the client language, and for anything else, such as the console, it is the default language (`translation.defaultLocale`, `en_US` unless configured). A language without translations falls back to the default language.
+
+`TranslationManagerImpl` uses the bundled file as the base for each language and overlays the keys from `plugins/MineAuth/translate/<locale>.properties`. A language that is not bundled uses `en_US` as its base. See [Translation](/docs/administrator/translation) for the administrator's view.
 
 ## Adding a Message
 
@@ -114,4 +117,9 @@ Subtypes of `RedirectUriError` provide `translatable()`, which returns a `Transl
 
 ## Verification
 
-After adding a message, check that the key exists in both files and that the output looks correct in both `ja_JP` and `en_US`. The recipient's language also applies in tests, so going through `sendTranslated` lets you verify the output sent to the console (`en_US`).
+After adding a message, check that the key exists in both files and that the output looks correct in both `ja_JP` and `en_US`. The recipient's language also applies in tests, so going through `sendTranslated` lets you verify the output sent to the console (`en_US` when Koin has no `TranslationManager`).
+
+## Key Consistency Test
+
+`TranslationKeysTest` checks that `en_US.properties` and `ja_JP.properties` have the same keys, and that every key used in `core/src/main/kotlin` exists in them. It finds keys written as string literals, and keys built from a constant named `*_PREFIX` with `PREFIX + "..."` or `"${PREFIX}..."`. Write new keys in one of these forms so the test can see them.
+

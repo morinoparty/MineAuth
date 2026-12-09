@@ -36,7 +36,10 @@ data class MineAuthConfig(
 
     // passkey（WebAuthn）の設定
     // 以前の password ブロック（プレイヤーのパスワード）は廃止した。既存のconfig.jsonに残っていても無視する
-    val passkey: PasskeyConfig = PasskeyConfig()
+    val passkey: PasskeyConfig = PasskeyConfig(),
+
+    // ゲーム内メッセージの翻訳の設定（既存のconfig.jsonに無くても既定値で読み込めるようにする）
+    val translation: TranslationConfig = TranslationConfig()
 )
 
 /**
