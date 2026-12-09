@@ -3,9 +3,11 @@ package party.morino.mineauth.core.commands
 import org.bukkit.Bukkit
 import org.bukkit.command.CommandSender
 import org.incendo.cloud.annotations.Command
+import net.kyori.adventure.text.minimessage.translation.Argument
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import party.morino.mineauth.core.MineAuth
+import party.morino.mineauth.core.i18n.Translations.sendTranslated
 import party.morino.mineauth.core.plugin.dispatch.PluginEndpointDispatcher
 
 /**
@@ -27,22 +29,26 @@ class VersionCommand : KoinComponent {
         // MineAuth本体のバージョンを取得
         val coreVersion = plugin.pluginMeta.version
 
-        sender.sendRichMessage("<gold><bold>MineAuth</bold></gold> <gray>${coreVersion}</gray>")
+        sender.sendTranslated("mineauth.command.version.header", Argument.string("version", coreVersion))
 
         // 登録済みアドオンの一覧を取得
         val registeredPlugins = dispatcher.registeredPlugins()
 
         if (registeredPlugins.isEmpty()) {
-            sender.sendRichMessage("<gray>  No addons registered.</gray>")
+            sender.sendTranslated("mineauth.command.version.no_addons")
             return
         }
 
-        sender.sendRichMessage("<yellow>Addons:</yellow>")
+        sender.sendTranslated("mineauth.command.version.addons_header")
         for (pluginName in registeredPlugins) {
             // Bukkit PluginManagerからプラグインのバージョンを取得
             val addonPlugin = Bukkit.getPluginManager().getPlugin(pluginName)
             val addonVersion = addonPlugin?.pluginMeta?.version ?: "unknown"
-            sender.sendRichMessage("<gray>  - <white>${pluginName}</white> ${addonVersion}</gray>")
+            sender.sendTranslated(
+                "mineauth.command.version.addon_entry",
+                Argument.string("name", pluginName),
+                Argument.string("version", addonVersion)
+            )
         }
     }
 }

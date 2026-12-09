@@ -10,9 +10,8 @@ import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput
 import io.papermc.paper.registry.data.dialog.input.TextDialogInput
 import io.papermc.paper.registry.data.dialog.type.DialogType
 import net.kyori.adventure.text.event.ClickCallback
-import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.entity.Player
+import party.morino.mineauth.core.i18n.Translations.translate
 
 /**
  * OAuthクライアント作成ダイアログ
@@ -48,12 +47,12 @@ object OAuthClientCreateDialog {
         val dialog = Dialog.create { factory ->
             factory.empty()
                 .base(
-                    DialogBase.builder(Component.text("OAuthクライアント作成"))
+                    DialogBase.builder(player.translate("mineauth.dialog.oauth_client_create.title"))
                         .canCloseWithEscape(true)
                         .body(
                             listOf(
                                 DialogBody.plainMessage(
-                                        MiniMessage.miniMessage().deserialize("新しいOAuthクライアントを作成します。 <newline>必要な情報を入力してください。")
+                                        player.translate("mineauth.dialog.oauth_client_create.body")
                                 )
                             )
                         )
@@ -65,7 +64,7 @@ object OAuthClientCreateDialog {
                         // 作成ボタン
                         buildCreateButton(player),
                         // キャンセルボタン
-                        buildCancelButton()
+                        buildCancelButton(player)
                     )
                 )
         }
@@ -81,7 +80,7 @@ object OAuthClientCreateDialog {
     private fun buildInputs(player: Player): List<DialogInput> {
         val commonInputs = listOf<DialogInput>(
             // クライアント名（テキスト入力）
-            DialogInput.text(KEY_CLIENT_NAME, Component.text("クライアント名"))
+            DialogInput.text(KEY_CLIENT_NAME, player.translate("mineauth.dialog.oauth_client_create.input.client_name"))
                 .width(INPUT_WIDTH_NAME)
                 .initial("")
                 .maxLength(MAX_LENGTH_NAME)
@@ -90,16 +89,16 @@ object OAuthClientCreateDialog {
             // クライアント種別（単一選択）
             DialogInput.singleOption(
                 KEY_CLIENT_TYPE,
-                Component.text("クライアント種別"),
+                player.translate("mineauth.dialog.oauth_client_create.input.client_type"),
                 listOf(
                     SingleOptionDialogInput.OptionEntry.create(
                         "public",
-                        Component.text("Public（ブラウザ・モバイルアプリ向け）"),
+                        player.translate("mineauth.dialog.oauth_client_create.input.client_type_public"),
                         true // 初期選択
                     ),
                     SingleOptionDialogInput.OptionEntry.create(
                         "confidential",
-                        Component.text("Confidential（サーバーアプリ向け）"),
+                        player.translate("mineauth.dialog.oauth_client_create.input.client_type_confidential"),
                         false
                     )
                 )
@@ -107,7 +106,7 @@ object OAuthClientCreateDialog {
 
             // リダイレクトURI（テキスト入力）
             // 複数登録できるよう複数行入力にし、1行に1つのURIを書いてもらう
-            DialogInput.text(KEY_REDIRECT_URI, Component.text("リダイレクトURI（1行に1つ）"))
+            DialogInput.text(KEY_REDIRECT_URI, player.translate("mineauth.dialog.oauth_client_create.input.redirect_uri"))
                 .width(INPUT_WIDTH_URI)
                 .initial("http://localhost:8080/callback")
                 .maxLength(MAX_LENGTH_URI)
@@ -123,7 +122,7 @@ object OAuthClientCreateDialog {
         // トークンイントロスペクションの許可（既定はオフ。Publicクライアントで選択すると作成時の検証で拒否する）
         return commonInputs + DialogInput.bool(
             KEY_INTROSPECTION_ALLOWED,
-            Component.text("トークンイントロスペクションを許可（Confidentialのみ）")
+            player.translate("mineauth.dialog.oauth_client_create.input.introspection_allowed")
         )
             .initial(false)
             .build()
@@ -133,7 +132,7 @@ object OAuthClientCreateDialog {
      * 作成ボタンを構築する
      */
     private fun buildCreateButton(player: Player): ActionButton {
-        return ActionButton.builder(Component.text("作成"))
+        return ActionButton.builder(player.translate("mineauth.dialog.oauth_client_create.button.create"))
             .action(
                 DialogAction.customClick(
                     { view, _ ->
@@ -164,8 +163,8 @@ object OAuthClientCreateDialog {
     /**
      * キャンセルボタンを構築する
      */
-    private fun buildCancelButton(): ActionButton {
-        return ActionButton.builder(Component.text("キャンセル"))
+    private fun buildCancelButton(player: Player): ActionButton {
+        return ActionButton.builder(player.translate("mineauth.dialog.oauth_client_create.button.cancel"))
             .build()
     }
 }

@@ -2,7 +2,7 @@ package party.morino.mineauth.core.commands
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
-import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.minimessage.translation.Argument
 import org.bukkit.command.CommandSender
 import org.incendo.cloud.annotations.Command
 import org.incendo.cloud.annotations.Permission
@@ -12,6 +12,8 @@ import party.morino.mineauth.core.MineAuth
 import party.morino.mineauth.core.file.data.MineAuthConfig
 import party.morino.mineauth.core.file.load.FileUtils
 import party.morino.mineauth.core.file.load.config.ConfigParseException
+import party.morino.mineauth.core.i18n.TranslationManager
+import party.morino.mineauth.core.i18n.Translations.sendTranslated
 import party.morino.mineauth.core.web.WebServer
 import java.util.logging.Level
 
@@ -24,11 +26,12 @@ import java.util.logging.Level
 @Command("mineauth|ma|mauth")
 class ReloadCommand : KoinComponent {
     private val plugin: MineAuth by inject()
+    private val translationManager: TranslationManager by inject()
 
     @Command("reload")
     @Permission("moripaapi.command.reload")
     fun reload(sender: CommandSender) {
-        sender.sendRichMessage("<gray>Reloading...</gray>")
+        sender.sendTranslated("mineauth.command.reload.reloading")
 
         var settingsReloaded = false
         try {
@@ -37,7 +40,7 @@ class ReloadCommand : KoinComponent {
             // 下のcatchが受け止めない例外（キャンセルやError）でも、サーバーを止めたままにしない
             val serverStarted = startServer(sender)
             if (settingsReloaded && serverStarted) {
-                sender.sendRichMessage("<green>Reloaded</green>")
+                sender.sendTranslated("mineauth.command.reload.reloaded")
             }
         }
     }
@@ -55,10 +58,12 @@ class ReloadCommand : KoinComponent {
         val previousConfig = getKoin().getOrNull<MineAuthConfig>()
         return try {
             WebServer.stopServer()
-            sender.sendRichMessage("<gray>Server stopped</gray>")
+            sender.sendTranslated("mineauth.command.reload.server_stopped")
 
             FileUtils.loadFiles()
-            sender.sendRichMessage("<gray>Files reloaded</gray>")
+            // 翻訳データも読み直す
+            translationManager.reload()
+            sender.sendTranslated("mineauth.command.reload.files_reloaded")
 
             FileUtils.settingDatabase()
             true
@@ -83,14 +88,14 @@ class ReloadCommand : KoinComponent {
             "/mineauth reload failed. The HTTP server is started again with the settings that are registered now.",
             cause
         )
-        sender.sendRichMessage("<red>Reload failed: ${describe(cause)}")
+        sender.sendTranslated("mineauth.command.reload.failed", Argument.string("message", describe(cause)))
         // 以前の設定が残っているのはconfig.jsonが登録される前に失敗した場合だけなので、実際の状態に合わせて伝える
-        val state = if (configReplaced) {
-            "The new config.json is active, but the database connection stays on the previous settings."
+        val stateKey = if (configReplaced) {
+            "mineauth.command.reload.failed_config_replaced"
         } else {
-            "The previous settings stay active."
+            "mineauth.command.reload.failed_previous_kept"
         }
-        sender.sendRichMessage("<yellow>$state Fix the problem and run /mineauth reload again.</yellow>")
+        sender.sendTranslated(stateKey)
     }
 
     /**
@@ -104,7 +109,7 @@ class ReloadCommand : KoinComponent {
     private fun startServer(sender: CommandSender): Boolean = try {
         WebServer.settingServer()
         WebServer.startServer()
-        sender.sendRichMessage("<gray>Server started</gray>")
+        sender.sendTranslated("mineauth.command.reload.server_started")
         true
     } catch (e: CancellationException) {
         throw e
@@ -113,11 +118,8 @@ class ReloadCommand : KoinComponent {
             "The HTTP server could not be started after /mineauth reload. OAuth endpoints and plugin APIs are unavailable.",
             e
         )
-        sender.sendRichMessage("<red>The HTTP server could not be started: ${describe(e)}")
-        sender.sendRichMessage(
-            "<yellow>OAuth endpoints and plugin APIs are unavailable. " +
-                "Fix the problem and run /mineauth reload again, or restart the server.</yellow>"
-        )
+        sender.sendTranslated("mineauth.command.reload.start_failed", Argument.string("message", describe(e)))
+        sender.sendTranslated("mineauth.command.reload.start_failed_hint")
         false
     }
 
@@ -149,10 +151,10 @@ class ReloadCommand : KoinComponent {
      *
      * 2行目以降にはconfig.jsonの抜粋（シークレットを含みうるJSON input）が入ることがあるため1行目だけを使い、
      * パーサーの例外では1行目に引用された入力も伏せる。
-     * 例外の文字列がタグとして解釈されないようエスケープする。末尾の「\」で閉じタグが無効にならないよう、呼び出し側は直後に閉じタグを置かない。
+     * 呼び出し側がArgument.stringで渡すため、MiniMessageとしては解釈されない（エスケープは不要）。
      *
      * @param cause 例外
-     * @return MiniMessageに埋め込める1行の説明
+     * @return 1行の説明（プレーンテキスト）
      */
     private fun describe(cause: Exception): String {
         val firstLine = when (cause) {
@@ -160,6 +162,6 @@ class ReloadCommand : KoinComponent {
             else -> ConfigParseException.firstLineOf(cause)
         }
         val summary = firstLine ?: cause.javaClass.simpleName
-        return MiniMessage.miniMessage().escapeTags(summary)
+        return summary
     }
 }

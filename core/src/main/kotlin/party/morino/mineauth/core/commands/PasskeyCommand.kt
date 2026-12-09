@@ -1,11 +1,16 @@
 package party.morino.mineauth.core.commands
 
-import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.minimessage.tag.Tag
+import net.kyori.adventure.text.minimessage.translation.Argument as TranslationArgument
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.incendo.cloud.annotations.Argument
 import org.incendo.cloud.annotations.Command
 import org.koin.core.component.KoinComponent
+import party.morino.mineauth.core.i18n.Translations.sendTranslated
+import party.morino.mineauth.core.i18n.Translations.translate
 import party.morino.mineauth.core.repository.PasskeyRepository
 import java.time.Instant
 import java.time.ZoneId
@@ -25,21 +30,29 @@ class PasskeyCommand : KoinComponent {
         val player = sender as? Player ?: return notPlayer(sender)
         val credentials = PasskeyRepository.listCredentials(player.uniqueId).getOrNull() ?: return unavailable(player)
         if (credentials.isEmpty()) {
-            player.sendRichMessage(
-                "<gray>You have no passkeys. Register one with </gray>" +
-                    "<yellow><click:suggest_command:'/ma register'>/ma register</click></yellow>"
-            )
+            player.sendTranslated("mineauth.command.passkey.list.empty")
             return
         }
-        player.sendRichMessage("<green>Your passkeys (${credentials.size}):</green>")
+        player.sendTranslated(
+            "mineauth.command.passkey.list.header",
+            TranslationArgument.numeric("count", credentials.size)
+        )
         credentials.forEach { credential ->
-            // 名前は利用者が登録画面で入力した値なので、MiniMessageのタグとして解釈させない
-            val nickname = MiniMessage.miniMessage().escapeTags(credential.nickname)
-            val lastUsed = credential.lastUsedAt?.let { dateFormat.format(Instant.ofEpochMilli(it)) } ?: "never"
-            player.sendRichMessage(
-                "<white>- $nickname</white> <gray>(added ${dateFormat.format(Instant.ofEpochMilli(credential.createdAt))}, " +
-                    "last used $lastUsed)</gray> " +
-                    "<red><click:suggest_command:'/ma passkey remove ${credential.credentialIdHash.take(ID_LENGTH)}'>[Remove]</click></red>"
+            // 最後に使った日時が無い場合は翻訳した「never」を表示する
+            val lastUsed = credential.lastUsedAt
+                ?.let { Component.text(dateFormat.format(Instant.ofEpochMilli(it))) }
+                ?: player.translate("mineauth.command.passkey.list.never")
+            // クリック先に一覧のIDを含むため、プレースホルダーではなくタグとして渡す
+            val removeTag = Tag.styling(
+                ClickEvent.suggestCommand("/ma passkey remove ${credential.credentialIdHash.take(ID_LENGTH)}")
+            )
+            player.sendTranslated(
+                "mineauth.command.passkey.list.entry",
+                // 名前は利用者が登録画面で入力した値なので、プレーンテキストとして渡す
+                TranslationArgument.string("nickname", credential.nickname),
+                TranslationArgument.string("created", dateFormat.format(Instant.ofEpochMilli(credential.createdAt))),
+                TranslationArgument.component("last_used", lastUsed),
+                TranslationArgument.tag("remove", removeTag)
             )
         }
     }
@@ -51,23 +64,20 @@ class PasskeyCommand : KoinComponent {
         // 一覧に表示した先頭の文字で、自分のpasskeyの中から1つを選ぶ
         val matched = credentials.filter { id.length >= ID_LENGTH && it.credentialIdHash.startsWith(id.lowercase()) }
         if (matched.size != 1) {
-            player.sendRichMessage("<red>No passkey matches that id. Check </red><yellow><click:run_command:'/ma passkey list'>/ma passkey list</click></yellow>")
+            player.sendTranslated("mineauth.command.passkey.remove.not_found")
             return
         }
         val removed = PasskeyRepository.revokeCredentials(player.uniqueId, matched.single().credentialIdHash, System.currentTimeMillis())
             .getOrNull() ?: return unavailable(player)
         if (removed > 0) {
-            player.sendRichMessage("<green>Removed the passkey. You have been signed out of browsers that remembered you.</green>")
+            player.sendTranslated("mineauth.command.passkey.remove.success")
         }
     }
 
     @Command("passkey reset")
     suspend fun reset(sender: CommandSender) {
         val player = sender as? Player ?: return notPlayer(sender)
-        player.sendRichMessage(
-            "<yellow>This removes all of your passkeys and signs you out of every browser.</yellow> " +
-                "<red><click:run_command:'/ma passkey reset confirm'>[Confirm]</click></red>"
-        )
+        player.sendTranslated("mineauth.command.passkey.reset.prompt")
     }
 
     @Command("passkey reset confirm")
@@ -75,18 +85,18 @@ class PasskeyCommand : KoinComponent {
         val player = sender as? Player ?: return notPlayer(sender)
         val removed = PasskeyRepository.revokeCredentials(player.uniqueId, null, System.currentTimeMillis())
             .getOrNull() ?: return unavailable(player)
-        player.sendRichMessage(
-            "<green>Removed $removed passkey(s). Register a new one with </green>" +
-                "<yellow><click:suggest_command:'/ma register'>/ma register</click></yellow>"
+        player.sendTranslated(
+            "mineauth.command.passkey.reset.success",
+            TranslationArgument.numeric("count", removed)
         )
     }
 
     private fun notPlayer(sender: CommandSender) {
-        sender.sendRichMessage("<red>You must be a player to use this command</red>")
+        sender.sendTranslated("mineauth.common.player_only")
     }
 
     private fun unavailable(player: Player) {
-        player.sendRichMessage("<red>Could not access passkeys. Please try again later.</red>")
+        player.sendTranslated("mineauth.command.passkey.unavailable")
     }
 
     private companion object {

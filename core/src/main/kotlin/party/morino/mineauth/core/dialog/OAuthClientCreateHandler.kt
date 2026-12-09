@@ -2,11 +2,17 @@ package party.morino.mineauth.core.dialog
 
 import arrow.core.Either
 import com.github.shynixn.mccoroutine.bukkit.launch
-import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.TranslatableComponent
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.minimessage.tag.Tag
+import net.kyori.adventure.text.minimessage.translation.Argument
 import org.bukkit.entity.Player
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import party.morino.mineauth.core.MineAuth
+import party.morino.mineauth.core.i18n.Translations.sendTranslated
+import party.morino.mineauth.core.i18n.Translations.translate
 import party.morino.mineauth.core.repository.AccountRepository
 import party.morino.mineauth.core.repository.ClientType
 import party.morino.mineauth.core.repository.OAuthClientCreationResult
@@ -24,6 +30,9 @@ object OAuthClientCreateHandler : KoinComponent {
     // トークンイントロスペクションの権限を変更するための権限ノード
     // 作成時の選択にも同じノードを要求し、mineauth.client.create だけで権限を自己付与できないようにする
     internal const val INTROSPECTION_PERMISSION = "mineauth.client.introspection"
+
+    // 入力値の拒否理由の翻訳キーの接頭辞
+    internal const val VALIDATION_PREFIX = "mineauth.dialog.oauth_client_handler.validation."
 
     /**
      * クライアント作成を処理する
@@ -54,8 +63,8 @@ object OAuthClientCreateHandler : KoinComponent {
                 )
             ) {
                 is Either.Left -> {
-                    // 拒否理由には入力されたURIが含まれるため、MiniMessageのタグとして解釈させない
-                    player.sendRichMessage("<red>${MiniMessage.miniMessage().escapeTags(validationResult.value)}</red>")
+                    // 拒否理由は翻訳キーで返るので、プレイヤーの言語で描画して送る
+                    player.sendTranslated(validationResult.value)
                     return@launch
                 }
                 is Either.Right -> validationResult.value
@@ -65,7 +74,7 @@ object OAuthClientCreateHandler : KoinComponent {
             val accountResult = AccountRepository.getOrCreatePlayerAccount(player.uniqueId)
             val account = when (accountResult) {
                 is Either.Left -> {
-                    player.sendRichMessage("<red>アカウントの取得に失敗しました</red>")
+                    player.sendTranslated("mineauth.dialog.oauth_client_handler.account_fetch_failed")
                     return@launch
                 }
                 is Either.Right -> accountResult.value
@@ -95,7 +104,7 @@ object OAuthClientCreateHandler : KoinComponent {
      * 入力値のバリデーション
      *
      * @param canGrantIntrospection 実行者がトークンイントロスペクションを許可できるか
-     * @return 成功時は整形済みのリダイレクトURI一覧、失敗時はエラーメッセージ
+     * @return 成功時は整形済みのリダイレクトURI一覧、失敗時は拒否理由の翻訳キーと引数
      */
     internal fun validate(
         clientName: String,
@@ -103,85 +112,92 @@ object OAuthClientCreateHandler : KoinComponent {
         redirectUriInput: String,
         introspectionAllowed: Boolean,
         canGrantIntrospection: Boolean
-    ): Either<String, List<String>> {
+    ): Either<TranslatableComponent, List<String>> {
         // クライアント名のチェック
         if (clientName.isBlank()) {
-            return Either.Left("クライアント名を入力してください")
+            return Either.Left(Component.translatable(VALIDATION_PREFIX + "name_blank"))
         }
         if (clientName.length > 255) {
-            return Either.Left("クライアント名は255文字以内で入力してください")
+            return Either.Left(Component.translatable(VALIDATION_PREFIX + "name_too_long", Argument.numeric("max", 255)))
         }
 
         // クライアント種別のチェック
         if (ClientType.fromValue(clientType) == null) {
-            return Either.Left("無効なクライアント種別です")
+            return Either.Left(Component.translatable(VALIDATION_PREFIX + "invalid_type"))
         }
 
         // Publicクライアントはイントロスペクションエンドポイントで認証できないため、権限を持てない
         // 黙って無視すると許可したつもりになるので、作成せずに理由を伝える
         if (introspectionAllowed && ClientType.fromValue(clientType) != ClientType.CONFIDENTIAL) {
-            return Either.Left(
-                "トークンイントロスペクションはConfidentialクライアントにのみ許可できます。" +
-                    "種別をConfidentialにするか、チェックを外してください"
-            )
+            return Either.Left(Component.translatable(VALIDATION_PREFIX + "introspection_public"))
         }
 
         // 許可するコマンドと同じ権限ノードを要求する（作成権限だけで個別認可を迂回させない）
         if (introspectionAllowed && !canGrantIntrospection) {
-            return Either.Left("トークンイントロスペクションを許可するには $INTROSPECTION_PERMISSION 権限が必要です")
+            return Either.Left(
+                Component.translatable(
+                    VALIDATION_PREFIX + "introspection_permission",
+                    Argument.string("permission", INTROSPECTION_PERMISSION)
+                )
+            )
         }
 
         // リダイレクトURIのチェック（1件ずつ検証し、拒否理由をそのまま表示する）
-        return RedirectUriValidator.parseAndValidate(redirectUriInput).mapLeft { it.message }
+        return RedirectUriValidator.parseAndValidate(redirectUriInput).mapLeft { it.translatable() }
     }
 
     /**
      * エラー時の処理
      */
     private fun handleError(player: Player, error: OAuthClientError) {
-        val message = when (error) {
+        when (error) {
             is OAuthClientError.IssuerAccountNotFound ->
-                "アカウントが見つかりません。先に <click:suggest_command:'/ma register'>/ma register</click> を実行してください"
+                player.sendTranslated("mineauth.dialog.oauth_client_handler.error.issuer_account_not_found")
             is OAuthClientError.DatabaseError ->
-                "データベースエラーが発生しました: ${error.message}"
-            else -> "クライアントの作成に失敗しました"
+                player.sendTranslated("mineauth.dialog.oauth_client_handler.error.database", Argument.string("message", error.message))
+            else -> player.sendTranslated("mineauth.dialog.oauth_client_handler.error.create_failed")
         }
-        player.sendRichMessage("<red>$message</red>")
     }
 
     /**
      * 成功時の処理
      */
     private fun handleSuccess(player: Player, result: OAuthClientCreationResult) {
-        player.sendRichMessage("<green>OAuthクライアントを作成しました！</green>")
-        player.sendRichMessage("")
-        player.sendRichMessage("<gray>クライアント名:</gray> <white>${result.client.clientName}</white>")
-        player.sendRichMessage(
-            "<gray>クライアントID:</gray> <yellow><click:copy_to_clipboard:'${result.client.clientId}'>" +
-                "${result.client.clientId}</click></yellow> <gray>(クリックでコピー)</gray>"
+        player.sendTranslated("mineauth.dialog.oauth_client_handler.success.title")
+        player.sendMessage(Component.empty())
+        player.sendTranslated("mineauth.dialog.oauth_client_handler.success.client_name", Argument.string("name", result.client.clientName))
+        player.sendTranslated(
+            "mineauth.dialog.oauth_client_handler.success.client_id",
+            Argument.string("id", result.client.clientId),
+            // クリックでクライアントIDをコピーさせる（値を含むためArgument.tagで渡す）
+            Argument.tag("copy", Tag.styling(ClickEvent.copyToClipboard(result.client.clientId)))
         )
 
         // Confidentialクライアントの場合はシークレットも表示
         result.clientSecret?.let { secret ->
-            player.sendRichMessage("")
-            player.sendRichMessage(
-                "<gold><bold>⚠ 重要:</bold></gold> <white>クライアントシークレットは一度しか表示されません！</white>"
-            )
-            player.sendRichMessage(
-                "<gray>クライアントシークレット:</gray> <yellow><click:copy_to_clipboard:'$secret'>" +
-                    "$secret</click></yellow> <gray>(クリックでコピー)</gray>"
+            player.sendMessage(Component.empty())
+            player.sendTranslated("mineauth.dialog.oauth_client_handler.success.secret_warning")
+            player.sendTranslated(
+                "mineauth.dialog.oauth_client_handler.success.client_secret",
+                Argument.string("secret", secret),
+                Argument.tag("copy", Tag.styling(ClickEvent.copyToClipboard(secret)))
             )
         }
 
-        player.sendRichMessage("")
-        player.sendRichMessage("<gray>リダイレクトURI:</gray>")
-        result.client.redirectUris.forEach { uri -> player.sendRichMessage("  <white>$uri</white>") }
-        player.sendRichMessage("<gray>クライアント種別:</gray> <white>${result.client.clientType.value}</white>")
+        player.sendMessage(Component.empty())
+        player.sendTranslated("mineauth.dialog.oauth_client_handler.success.redirect_uris_header")
+        result.client.redirectUris.forEach { uri ->
+            player.sendTranslated("mineauth.dialog.oauth_client_handler.success.redirect_uri_line", Argument.string("uri", uri))
+        }
+        player.sendTranslated("mineauth.dialog.oauth_client_handler.success.client_type", Argument.string("type", result.client.clientType.value))
 
         // 権限を持てるのはConfidentialクライアントだけなので、Publicクライアントには表示しない
         if (result.client.clientType == ClientType.CONFIDENTIAL) {
-            val state = if (result.client.introspectionAllowed) "許可" else "拒否"
-            player.sendRichMessage("<gray>トークンイントロスペクション:</gray> <white>$state</white>")
+            val stateKey = if (result.client.introspectionAllowed) "mineauth.dialog.oauth_client_handler.success.state_allowed" else "mineauth.dialog.oauth_client_handler.success.state_denied"
+            player.sendTranslated(
+                "mineauth.dialog.oauth_client_handler.success.introspection",
+                Argument.component("state", player.translate(stateKey))
+            )
         }
     }
 }

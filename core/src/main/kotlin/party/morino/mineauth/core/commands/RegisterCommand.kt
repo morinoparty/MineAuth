@@ -1,12 +1,17 @@
 package party.morino.mineauth.core.commands
 
-import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.event.HoverEvent
+import net.kyori.adventure.text.minimessage.tag.Tag
+import net.kyori.adventure.text.minimessage.translation.Argument
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.incendo.cloud.annotations.Command
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import party.morino.mineauth.core.file.data.MineAuthConfig
+import party.morino.mineauth.core.i18n.Translations.sendTranslated
+import party.morino.mineauth.core.i18n.Translations.translate
 import party.morino.mineauth.core.repository.PasskeyEnrollmentRepository
 import party.morino.mineauth.core.repository.PasskeyRepository
 import party.morino.mineauth.core.web.passkey.HumanCode
@@ -24,7 +29,7 @@ class RegisterCommand : KoinComponent {
     @Command("register")
     suspend fun register(sender: CommandSender) {
         if (sender !is Player) {
-            sender.sendRichMessage("<red>You must be a player to use this command</red>")
+            sender.sendTranslated("mineauth.common.player_only")
             return
         }
         val now = System.currentTimeMillis()
@@ -45,23 +50,33 @@ class RegisterCommand : KoinComponent {
             },
         )
         if (!issued) {
-            sender.sendRichMessage("<red>Could not start passkey registration. Please try again later.</red>")
+            sender.sendTranslated("mineauth.command.register.start_failed")
             return
         }
 
         val enrollUrl = "${get<MineAuthConfig>().server.baseUrl.trimEnd('/')}/passkey/enroll"
+        // トークンを含むリンクは動的な値なので、タグ引数ではなくTagとして渡す
         val link = "$enrollUrl#token=$token"
-        val escapedEnrollUrl = MiniMessage.miniMessage().escapeTags(enrollUrl)
-        sender.sendRichMessage(
-            "<green>Open this link to register a passkey:</green> " +
-                "<yellow><click:open_url:'$link'><hover:show_text:'Open the registration page'>[Register passkey]</hover></click></yellow>"
+        val displayCode = HumanCode.display(code)
+        sender.sendTranslated(
+            "mineauth.command.register.link",
+            Argument.tag(
+                "open",
+                Tag.styling(
+                    ClickEvent.openUrl(link),
+                    HoverEvent.showText(sender.translate("mineauth.command.register.link_hover")),
+                ),
+            ),
         )
-        sender.sendRichMessage(
-            "<gray>On another device, open $escapedEnrollUrl and enter your name and the code </gray>" +
-                "<yellow><click:copy_to_clipboard:'${HumanCode.display(code)}'>${HumanCode.display(code)}</click></yellow>"
+        sender.sendTranslated(
+            "mineauth.command.register.other_device",
+            Argument.string("url", enrollUrl),
+            Argument.string("code", displayCode),
+            Argument.tag("copy", Tag.styling(ClickEvent.copyToClipboard(displayCode))),
         )
-        sender.sendRichMessage(
-            "<gray>The link and code expire in ${ENROLLMENT_LIFETIME_MS / 60_000} minutes. Never share them with anyone.</gray>"
+        sender.sendTranslated(
+            "mineauth.command.register.expiry",
+            Argument.numeric("minutes", ENROLLMENT_LIFETIME_MS / 60_000),
         )
     }
 

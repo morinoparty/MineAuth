@@ -8,9 +8,8 @@ import io.papermc.paper.registry.data.dialog.body.DialogBody
 import io.papermc.paper.registry.data.dialog.input.DialogInput
 import io.papermc.paper.registry.data.dialog.type.DialogType
 import net.kyori.adventure.text.event.ClickCallback
-import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.entity.Player
+import party.morino.mineauth.core.i18n.Translations.translate
 
 /**
  * サービスアカウント作成ダイアログ
@@ -34,24 +33,22 @@ object ServiceAccountCreateDialog {
         val dialog = Dialog.create { factory ->
             factory.empty()
                 .base(
-                    DialogBase.builder(Component.text("サービスアカウント作成"))
+                    DialogBase.builder(player.translate("mineauth.dialog.service_account_create.title"))
                         .canCloseWithEscape(true)
                         .body(
                             listOf(
                                 DialogBody.plainMessage(
-                                    MiniMessage.miniMessage().deserialize(
-                                        "新しいサービスアカウントを作成します。<newline>サービス名を入力してください。"
-                                    )
+                                    player.translate("mineauth.dialog.service_account_create.body")
                                 )
                             )
                         )
-                        .inputs(buildInputs())
+                        .inputs(buildInputs(player))
                         .build()
                 )
                 .type(
                     DialogType.confirmation(
                         buildCreateButton(player),
-                        buildCancelButton()
+                        buildCancelButton(player)
                     )
                 )
         }
@@ -62,10 +59,10 @@ object ServiceAccountCreateDialog {
     /**
      * 入力フィールドを構築する
      */
-    private fun buildInputs(): List<DialogInput> {
+    private fun buildInputs(player: Player): List<DialogInput> {
         return listOf(
             // サービス名（テキスト入力）
-            DialogInput.text(KEY_SERVICE_NAME, Component.text("サービス名"))
+            DialogInput.text(KEY_SERVICE_NAME, player.translate("mineauth.dialog.service_account_create.service_name"))
                 .width(INPUT_WIDTH_NAME)
                 .initial("")
                 .maxLength(MAX_LENGTH_NAME)
@@ -77,7 +74,7 @@ object ServiceAccountCreateDialog {
      * 作成ボタンを構築する
      */
     private fun buildCreateButton(player: Player): ActionButton {
-        return ActionButton.builder(Component.text("作成"))
+        return ActionButton.builder(player.translate("mineauth.dialog.service_account_create.create"))
             .action(
                 DialogAction.customClick(
                     { view, _ ->
@@ -101,8 +98,8 @@ object ServiceAccountCreateDialog {
     /**
      * キャンセルボタンを構築する
      */
-    private fun buildCancelButton(): ActionButton {
-        return ActionButton.builder(Component.text("キャンセル"))
+    private fun buildCancelButton(player: Player): ActionButton {
+        return ActionButton.builder(player.translate("mineauth.dialog.service_account_create.cancel"))
             .build()
     }
 }

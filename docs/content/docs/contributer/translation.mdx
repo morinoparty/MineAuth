@@ -1,0 +1,117 @@
+---
+title: Translation
+description: How to add translation keys for in-game messages and pass arguments to them
+---
+
+In-game messages are managed with translation keys, and message text is never written directly in code. The translation data is registered with Adventure's `GlobalTranslator` as a `MiniMessageTranslationStore`, which resolves a key to a MiniMessage string for each language.
+
+## Structure
+
+| File | Role |
+| --- | --- |
+| `core/src/main/resources/translate/ja_JP.properties` | Japanese translations |
+| `core/src/main/resources/translate/en_US.properties` | English translations (also the fallback for unsupported languages) |
+| `core/.../i18n/TranslationManager.kt` | Interface for loading, unregistering, and reloading translations |
+| `core/.../i18n/Translations.kt` | Functions that build messages in the recipient's language |
+
+The language is determined by the recipient. For a player it is the client language, and for anything else, such as the console, it is `en_US`. Any language other than `ja_JP` and `en_US` falls back to `en_US`.
+
+## Adding a Message
+
+1. Add the same key to both `.properties` files. If only one has it, the key is shown as is in the other language.
+2. Start the key with `mineauth.<area>.<file name>.`. For example, messages from `ApproveCommand` use `mineauth.command.approve.…`, and dialogs use `mineauth.dialog.…`.
+3. Write the value in MiniMessage. Include colors and styling in the translated text.
+4. At the call site, pass the key to one of the functions below.
+
+```properties
+# en_US.properties
+mineauth.command.reload.reloading=<gray>Reloading...</gray>
+
+# ja_JP.properties
+mineauth.command.reload.reloading=<gray>リロード中...</gray>
+```
+
+```kotlin
+import party.morino.mineauth.core.i18n.Translations.sendTranslated
+
+sender.sendTranslated("mineauth.command.reload.reloading")
+```
+
+## Functions for Sending
+
+All extension functions in `Translations` render the message in the recipient's language.
+
+| Function | Purpose |
+| --- | --- |
+| `sender.sendTranslated(key, vararg args)` | Renders a translation key and sends it. Use this in most cases |
+| `sender.translate(key, vararg args)` | Returns the rendered `Component`. Use it for dialog titles, buttons, and hover text |
+| `sender.sendTranslated(TranslatableComponent)` | Renders a prebuilt translatable component and sends it. Use it when validation code returns a message without knowing the recipient |
+
+Example of `translate` (dialog):
+
+```kotlin
+DialogBase.builder(player.translate("mineauth.dialog.oauth_client_create.title"))
+```
+
+## Passing Arguments
+
+A translation refers to an argument as `<name>`. Create arguments with `net.kyori.adventure.text.minimessage.translation.Argument`.
+
+### Use `Argument.string` for user input
+
+Pass any value that a user or an external party can control, such as a client name or an error message, with `Argument.string`. The value is not parsed as MiniMessage tags, so no escaping is needed. Never embed such a string directly into a translation.
+
+```kotlin
+// The client name is a value registered by the RP, so Argument.string keeps it from being parsed as tags
+player.sendTranslated(
+    "mineauth.command.approve.prompt.request",
+    Argument.string("client", pending.clientName)
+)
+```
+
+```properties
+mineauth.command.approve.prompt.request=<yellow>A browser is asking to sign in to <white><client></white> as you.</yellow>
+```
+
+### Numbers and Components
+
+Pass numbers with `Argument.numeric` and styled `Component`s with `Argument.component`.
+
+```kotlin
+Argument.numeric("minutes", ENROLLMENT_LIFETIME_MS / 60_000)
+```
+
+### Click and hover with `Argument.tag`
+
+Do not write styling that contains dynamic values, such as the command to run on click or the text to copy, in the translation. Pass it with `Argument.tag` and `Tag.styling`, and wrap the target text in `<name>…</name>` in the translation.
+
+```kotlin
+player.sendTranslated(
+    "mineauth.command.approve.prompt.button",
+    Argument.tag(
+        "approve",
+        Tag.styling(ClickEvent.runCommand("/ma approve ${HumanCode.display(normalized)} confirm"))
+    )
+)
+```
+
+```properties
+mineauth.command.approve.prompt.button=<green><approve>[Approve]</approve></green>
+```
+
+To translate the hover text as well, pass a `Component` built with `sender.translate` to `HoverEvent.showText`.
+
+## Errors That Are Shown In Game
+
+Subtypes of `RedirectUriError` provide `translatable()`, which returns a `TranslatableComponent` for in-game display. Pass it to `sender.sendTranslated(TranslatableComponent)` so that it is rendered in the recipient's language. The `message` property stays as it is and is used for HTTP responses and logs, so it is not translated.
+
+## Notes on `.properties` Files
+
+- Save files as UTF-8. `TranslationManagerImpl` reads them as UTF-8, so escaping to `\uXXXX` is not needed.
+- `Properties` strips leading whitespace from a value. If you need leading whitespace, such as for indentation, put it inside a tag, for example `<gray>  ID:</gray>`.
+- A backslash is treated as an escape character. To include a literal `\` in a value, write `\\`.
+- Do not define the same key twice. `MiniMessageTranslationStore` throws an exception when a key is registered again, which is why the store is rebuilt on every reload.
+
+## Verification
+
+After adding a message, check that the key exists in both files and that the output looks correct in both `ja_JP` and `en_US`. The recipient's language also applies in tests, so going through `sendTranslated` lets you verify the output sent to the console (`en_US`).

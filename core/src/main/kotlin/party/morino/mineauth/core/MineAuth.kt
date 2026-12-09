@@ -28,6 +28,8 @@ import party.morino.mineauth.core.commands.ApproveCommand
 import party.morino.mineauth.core.commands.PasskeyCommand
 import party.morino.mineauth.core.commands.RegisterCommand
 import party.morino.mineauth.core.commands.ReloadCommand
+import party.morino.mineauth.core.i18n.TranslationManager
+import party.morino.mineauth.core.i18n.TranslationManagerImpl
 import party.morino.mineauth.core.commands.ServiceAccountCommand
 import party.morino.mineauth.core.commands.VersionCommand
 import party.morino.mineauth.core.commands.parser.ClientIdParser
@@ -65,6 +67,8 @@ open class MineAuth: SuspendingJavaPlugin() {
         plugin = this
         setCommand()
         setupKoin()
+        // コマンドのメッセージで使う翻訳を先に登録する
+        GlobalContext.get().get<TranslationManager>().load()
         registerApi()
         FileUtils.loadFiles()
         FileUtils.settingDatabase()
@@ -133,6 +137,8 @@ open class MineAuth: SuspendingJavaPlugin() {
             single { RedeemedCodeStore() }
             // Argon2の同時実行数を制限するゲート（メモリの保護なので、設定の再読み込みでは作り直さない）
             single { Argon2Gate() }
+            // ゲーム内メッセージの翻訳（ja_JP / en_US）
+            single<TranslationManager> { TranslationManagerImpl() }
         }
 
         getOrNull() ?: GlobalContext.startKoin {
@@ -145,6 +151,8 @@ open class MineAuth: SuspendingJavaPlugin() {
         if (getOrNull() == null) {
             return
         }
+        // 他の後始末が失敗してもGlobalTranslatorに古いストアを残さないよう、依存の無い翻訳の登録解除を先に行う
+        GlobalContext.get().get<TranslationManager>().unload()
         WebServer.stopServer()
         revocationCleanupTask?.cancel()
         FileUtils.closeDatabase()

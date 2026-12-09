@@ -1,11 +1,14 @@
 package party.morino.mineauth.core.commands
 
-import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.minimessage.tag.Tag
+import net.kyori.adventure.text.minimessage.translation.Argument as TranslationArgument
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.incendo.cloud.annotations.Argument
 import org.incendo.cloud.annotations.Command
 import org.koin.core.component.KoinComponent
+import party.morino.mineauth.core.i18n.Translations.sendTranslated
 import party.morino.mineauth.core.web.passkey.HumanCode
 import party.morino.mineauth.core.web.passkey.LoginApprovalService
 
@@ -24,19 +27,23 @@ class ApproveCommand : KoinComponent {
         if (!LoginApprovalService.enabled) return disabled(player)
         val pending = LoginApprovalService.describe(player.uniqueId, code).getOrNull()
         if (pending == null) {
-            player.sendRichMessage("<red>That code is invalid or has expired.</red>")
+            player.sendTranslated("mineauth.command.approve.invalid_code")
             return
         }
-        // クライアント名はRPが登録した値なので、MiniMessageのタグとして解釈させない
-        val clientName = MiniMessage.miniMessage().escapeTags(pending.clientName)
         val normalized = HumanCode.normalize(code) ?: return
-        player.sendRichMessage("<yellow>A browser is asking to sign in to <white>$clientName</white> as you.</yellow>")
-        player.sendRichMessage(
-            "<red>Only approve if you started this sign-in yourself and see this code on your own screen. " +
-                "Never approve a code someone else gave you.</red>"
+        // クライアント名はRPが登録した値なので、Argument.stringでタグとして解釈させない
+        player.sendTranslated(
+            "mineauth.command.approve.prompt.request",
+            TranslationArgument.string("client", pending.clientName)
         )
-        player.sendRichMessage(
-            "<green><click:run_command:'/ma approve ${HumanCode.display(normalized)} confirm'>[Approve]</click></green>"
+        player.sendTranslated("mineauth.command.approve.prompt.warning")
+        // クリック先にコードを含むため、翻訳文内ではなくタグ引数として渡す
+        player.sendTranslated(
+            "mineauth.command.approve.prompt.button",
+            TranslationArgument.tag(
+                "approve",
+                Tag.styling(ClickEvent.runCommand("/ma approve ${HumanCode.display(normalized)} confirm"))
+            )
         )
     }
 
@@ -46,20 +53,20 @@ class ApproveCommand : KoinComponent {
         if (!LoginApprovalService.enabled) return disabled(player)
         val clientName = LoginApprovalService.approve(player.uniqueId, player.name, code).getOrNull()
         if (clientName == null) {
-            player.sendRichMessage("<red>That code is invalid, has expired, or was already approved.</red>")
+            player.sendTranslated("mineauth.command.approve.confirm.invalid_code")
             return
         }
-        player.sendRichMessage(
-            "<green>Approved. Return to the browser and continue signing in to " +
-                "<white>${MiniMessage.miniMessage().escapeTags(clientName)}</white>.</green>"
+        player.sendTranslated(
+            "mineauth.command.approve.confirm.success",
+            TranslationArgument.string("client", clientName)
         )
     }
 
     private fun notPlayer(sender: CommandSender) {
-        sender.sendRichMessage("<red>You must be a player to use this command</red>")
+        sender.sendTranslated("mineauth.common.player_only")
     }
 
     private fun disabled(player: Player) {
-        player.sendRichMessage("<red>In-game sign-in approval is disabled on this server.</red>")
+        player.sendTranslated("mineauth.command.approve.disabled")
     }
 }

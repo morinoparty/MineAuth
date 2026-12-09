@@ -2,8 +2,8 @@ package party.morino.mineauth.core.dialog
 
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
  * クライアント作成ダイアログの入力値検証のテスト
@@ -24,7 +24,11 @@ class OAuthClientCreateHandlerValidationTest {
             canGrantIntrospection = false
         )
 
-        assertTrue(result.leftOrNull().orEmpty().contains(OAuthClientCreateHandler.INTROSPECTION_PERMISSION))
+        // 拒否理由は翻訳キーで返り、表示時にプレイヤーの言語で描画される
+        assertEquals(
+            OAuthClientCreateHandler.VALIDATION_PREFIX + "introspection_permission",
+            result.leftOrNull()?.key()
+        )
         assertNull(result.getOrNull())
     }
 }
