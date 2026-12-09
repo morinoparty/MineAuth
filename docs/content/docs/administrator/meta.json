@@ -1,5 +1,5 @@
 {
 	"title": "Administrator",
 	"icon": "Settings",
-	"pages": ["quick-start", "player-sign-in", "service-account", "authorization-page", "config"]
+	"pages": ["quick-start", "player-sign-in", "service-account", "authorization-page", "translation", "config"]
 }

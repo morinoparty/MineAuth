@@ -1,0 +1,36 @@
+---
+title: Translation
+description: Supported languages and how the language of in-game messages is chosen
+icon: Languages
+---
+
+MineAuth's in-game messages, such as command responses, approval prompts, and dialogs, are translated into Japanese and English. This page explains how the language is chosen and what server administrators should know.
+
+## Supported Languages
+
+| Language | Locale |
+| --- | --- |
+| Japanese | `ja_JP` |
+| English | `en_US` |
+
+## How the Display Language Is Chosen
+
+Messages are shown per player, in the language set in that player's Minecraft client. There is no server-side setting for this.
+
+- Players whose client language is Japanese see Japanese, and players whose client language is English (`en_US`) see English.
+- Players using any other language see `en_US`.
+- Output from commands run in the console is always `en_US`.
+
+## Translation Files
+
+The translations are bundled in the MineAuth JAR (`translate/ja_JP.properties` and `translate/en_US.properties`). They are not written to the server's data folder, and there is currently no file for overriding the text.
+
+They are not written out because a file from an older version would lack the messages added by an update, and the untranslated keys would then appear in chat as they are. To change the text, edit the translation files and rebuild MineAuth.
+
+## Behavior on Reload
+
+Running `/mineauth reload` reloads the translation data together with the configuration files. However, the translations are bundled in the JAR, so a reload never changes the text. After replacing the JAR, restart the server instead of reloading.
+
+## Adding or Fixing Translations
+
+To help add or fix translations, see [Adding Translations](/docs/contributer/translation).

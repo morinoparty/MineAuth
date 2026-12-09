@@ -8,7 +8,6 @@ import io.mockk.verify
 import io.mockk.verifyOrder
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TextComponent
-import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.command.CommandSender
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -20,6 +19,8 @@ import org.koin.dsl.module
 import party.morino.mineauth.core.MineAuth
 import party.morino.mineauth.core.file.data.MineAuthConfig
 import party.morino.mineauth.core.file.load.FileUtils
+import party.morino.mineauth.core.i18n.TranslationManager
+import party.morino.mineauth.core.i18n.TranslationManagerImpl
 import party.morino.mineauth.core.mocks.logging.RecordingLogHandler
 import party.morino.mineauth.core.web.WebServer
 import kotlin.test.assertContains
@@ -34,8 +35,9 @@ class ReloadCommandTest {
     private val logHandler = RecordingLogHandler()
 
     // コマンドが実行者へ送ったメッセージ
-    private val messages = mutableListOf<String>()
+    private val messages = mutableListOf<Component>()
     private val sender = mockk<CommandSender>(relaxed = true)
+    private val translationManager = TranslationManagerImpl()
 
     @BeforeEach
     fun setUp() {
@@ -46,10 +48,13 @@ class ReloadCommandTest {
                 module {
                     single { plugin }
                     single { MineAuthConfig() }
+                    single<TranslationManager> { translationManager }
                 }
             )
         }
-        every { sender.sendRichMessage(capture(messages)) } returns Unit
+        // コンソールなどプレイヤー以外の送信先は英語で描画される
+        translationManager.load()
+        every { sender.sendMessage(capture(messages)) } returns Unit
 
         mockkObject(WebServer, FileUtils)
         every { WebServer.stopServer() } returns Unit
@@ -62,11 +67,12 @@ class ReloadCommandTest {
     @AfterEach
     fun tearDown() {
         unmockkObject(WebServer, FileUtils)
+        translationManager.unload()
         stopKoin()
     }
 
     /** 送信したメッセージを画面に表示される文字列へ変換する */
-    private fun renderedMessages(): List<String> = messages.map { MiniMessage.miniMessage().deserialize(it).displayedText() }
+    private fun renderedMessages(): List<String> = messages.map { it.displayedText() }
 
     // PlainTextComponentSerializerはクラスパス上のプロバイダーによって結果が変わりうるため、自前で連結する
     private fun Component.displayedText(): String =

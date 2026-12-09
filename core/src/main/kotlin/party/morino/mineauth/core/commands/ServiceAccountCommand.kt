@@ -1,6 +1,8 @@
 package party.morino.mineauth.core.commands
 
 import arrow.core.Either
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.minimessage.tag.Tag
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.incendo.cloud.annotations.Argument
@@ -8,9 +10,13 @@ import org.incendo.cloud.annotations.Command
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import org.incendo.cloud.annotations.Permission
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.minimessage.translation.Argument as TranslationArgument
 import party.morino.mineauth.core.dialog.ServiceAccountCreateDialog
 import party.morino.mineauth.core.file.data.JWTConfigData
 import party.morino.mineauth.core.file.utils.JwtProvider
+import party.morino.mineauth.core.i18n.Translations.sendTranslated
+import party.morino.mineauth.core.i18n.Translations.translate
 import party.morino.mineauth.core.model.ServiceName
 import party.morino.mineauth.core.model.TokenKind
 import party.morino.mineauth.core.repository.AccountError
@@ -39,7 +45,7 @@ class ServiceAccountCommand : KoinComponent {
     fun createService(sender: CommandSender) {
         // プレイヤーチェック
         if (sender !is Player) {
-            sender.sendMessage("このコマンドはプレイヤーのみ実行可能です")
+            sender.sendTranslated("mineauth.common.player_only")
             return
         }
 
@@ -57,23 +63,25 @@ class ServiceAccountCommand : KoinComponent {
 
         when (result) {
             is Either.Left -> {
-                sender.sendRichMessage("<red>サービスアカウント一覧の取得に失敗しました</red>")
+                sender.sendTranslated("mineauth.command.service_account.list.failed")
             }
             is Either.Right -> {
                 val accounts = result.value
                 if (accounts.isEmpty()) {
-                    sender.sendRichMessage("<yellow>登録されているサービスアカウントはありません</yellow>")
+                    sender.sendTranslated("mineauth.command.service_account.list.empty")
                     return
                 }
 
-                sender.sendRichMessage("<gold>===== サービスアカウント一覧 =====</gold>")
-                sender.sendRichMessage("<gray>合計: ${accounts.size}件</gray>")
-                sender.sendRichMessage("")
+                sender.sendTranslated("mineauth.command.service_account.list.header")
+                sender.sendTranslated("mineauth.command.service_account.list.total", TranslationArgument.numeric("count", accounts.size))
+                sender.sendMessage(Component.empty())
 
                 accounts.forEach { account ->
-                    sender.sendRichMessage(
-                        "<white>${account.identifier}</white> " +
-                            "<gray>(ID: ${account.accountId})</gray>"
+                    // 識別子はユーザー入力のため文字列として渡す
+                    sender.sendTranslated(
+                        "mineauth.command.service_account.list.entry",
+                        TranslationArgument.string("identifier", account.identifier),
+                        TranslationArgument.string("id", account.accountId.toString())
                     )
                 }
             }
@@ -95,19 +103,21 @@ class ServiceAccountCommand : KoinComponent {
             is Either.Left -> {
                 when (result.value) {
                     is AccountError.NotFound ->
-                        sender.sendRichMessage("<red>サービスアカウントが見つかりません: ${name.value}</red>")
+                        sender.sendTranslated("mineauth.command.service_account.info.not_found", TranslationArgument.string("name", name.value))
                     else ->
-                        sender.sendRichMessage("<red>サービスアカウント情報の取得に失敗しました</red>")
+                        sender.sendTranslated("mineauth.command.service_account.info.failed")
                 }
             }
             is Either.Right -> {
                 val account = result.value
-                sender.sendRichMessage("<gold>===== サービスアカウント詳細 =====</gold>")
-                sender.sendRichMessage("")
-                sender.sendRichMessage("<gray>サービス名:</gray> <white>${account.identifier}</white>")
-                sender.sendRichMessage(
-                    "<gray>アカウントID:</gray> <yellow><click:copy_to_clipboard:'${account.accountId}'>" +
-                        "${account.accountId}</click></yellow> <dark_gray>(クリックでコピー)</dark_gray>"
+                sender.sendTranslated("mineauth.command.service_account.info.header")
+                sender.sendMessage(Component.empty())
+                sender.sendTranslated("mineauth.command.service_account.info.name", TranslationArgument.string("name", account.identifier))
+                // クリックでアカウントIDをコピーする装飾（値を含むためタグとして渡す）
+                sender.sendTranslated(
+                    "mineauth.command.service_account.info.account_id",
+                    TranslationArgument.string("id", account.accountId.toString()),
+                    TranslationArgument.tag("copy", Tag.styling(ClickEvent.copyToClipboard(account.accountId.toString())))
                 )
 
                 // トークン情報を取得
@@ -115,11 +125,12 @@ class ServiceAccountCommand : KoinComponent {
                 if (tokensResult is Either.Right) {
                     val tokens = tokensResult.value
                     val activeTokens = tokens.filter { !it.revoked }
-                    sender.sendRichMessage("<gray>有効なトークン数:</gray> <white>${activeTokens.size}</white>")
+                    sender.sendTranslated("mineauth.command.service_account.info.token_count", TranslationArgument.numeric("count", activeTokens.size))
                     activeTokens.forEach { token ->
-                        val lastUsed = token.lastUsedAt?.toString() ?: "未使用"
-                        sender.sendRichMessage("  <gray>ID:</gray> <white>${token.tokenId}</white>")
-                        sender.sendRichMessage("  <gray>最終使用:</gray> <white>$lastUsed</white>")
+                        val lastUsed = token.lastUsedAt?.toString()?.let(Component::text)
+                            ?: sender.translate("mineauth.command.service_account.info.never_used")
+                        sender.sendTranslated("mineauth.command.service_account.info.token_id", TranslationArgument.string("id", token.tokenId.toString()))
+                        sender.sendTranslated("mineauth.command.service_account.info.token_last_used", TranslationArgument.component("last_used", lastUsed))
                     }
                 }
             }
@@ -140,7 +151,7 @@ class ServiceAccountCommand : KoinComponent {
         val accountResult = AccountRepository.findByIdentifier(AccountType.SERVICE, name.value)
         when (accountResult) {
             is Either.Left -> {
-                sender.sendRichMessage("<red>サービスアカウントが見つかりません: ${name.value}</red>")
+                sender.sendTranslated("mineauth.command.service_account.delete.not_found", TranslationArgument.string("name", name.value))
                 return
             }
             is Either.Right -> {
@@ -153,10 +164,10 @@ class ServiceAccountCommand : KoinComponent {
                 val deleteResult = AccountRepository.deleteByIdentifier(AccountType.SERVICE, name.value)
                 when (deleteResult) {
                     is Either.Left -> {
-                        sender.sendRichMessage("<red>サービスアカウントの削除に失敗しました</red>")
+                        sender.sendTranslated("mineauth.command.service_account.delete.failed")
                     }
                     is Either.Right -> {
-                        sender.sendRichMessage("<green>サービスアカウント「${name.value}」を削除しました</green>")
+                        sender.sendTranslated("mineauth.command.service_account.delete.success", TranslationArgument.string("name", name.value))
                     }
                 }
             }
@@ -177,7 +188,7 @@ class ServiceAccountCommand : KoinComponent {
         val accountResult = AccountRepository.findByIdentifier(AccountType.SERVICE, name.value)
         val account = when (accountResult) {
             is Either.Left -> {
-                sender.sendRichMessage("<red>サービスアカウントが見つかりません: ${name.value}</red>")
+                sender.sendTranslated("mineauth.command.service_account.token.not_found", TranslationArgument.string("name", name.value))
                 return
             }
             is Either.Right -> accountResult.value
@@ -214,17 +225,17 @@ class ServiceAccountCommand : KoinComponent {
 
         when (saveResult) {
             is Either.Left -> {
-                sender.sendRichMessage("<red>トークンの保存に失敗しました</red>")
+                sender.sendTranslated("mineauth.command.service_account.token.save_failed")
             }
             is Either.Right -> {
-                sender.sendRichMessage("<green>サービスアカウントトークンを発行しました！</green>")
-                sender.sendRichMessage("")
-                sender.sendRichMessage(
-                    "<gold><bold>⚠ 重要:</bold></gold> <white>トークンは一度しか表示されません！</white>"
-                )
-                sender.sendRichMessage(
-                    "<gray>トークン:</gray> <yellow><click:copy_to_clipboard:'$token'>" +
-                        "${token.take(20)}...</click></yellow> <dark_gray>(クリックでコピー)</dark_gray>"
+                sender.sendTranslated("mineauth.command.service_account.token.issued")
+                sender.sendMessage(Component.empty())
+                sender.sendTranslated("mineauth.command.service_account.token.warning")
+                // クリックでトークン全体をコピーする装飾（表示は先頭20文字のみ）
+                sender.sendTranslated(
+                    "mineauth.command.service_account.token.value",
+                    TranslationArgument.string("token", "${token.take(20)}..."),
+                    TranslationArgument.tag("copy", Tag.styling(ClickEvent.copyToClipboard(token)))
                 )
             }
         }

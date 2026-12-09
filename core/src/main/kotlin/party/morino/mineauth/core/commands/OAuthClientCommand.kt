@@ -1,7 +1,11 @@
 package party.morino.mineauth.core.commands
 
 import arrow.core.Either
-import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.ComponentLike
+import net.kyori.adventure.text.event.ClickEvent
+import net.kyori.adventure.text.minimessage.tag.Tag
+import net.kyori.adventure.text.minimessage.translation.Argument as MessageArgument
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.incendo.cloud.annotations.Argument
@@ -10,6 +14,8 @@ import org.incendo.cloud.annotations.Permission
 import org.incendo.cloud.annotation.specifier.Greedy
 import party.morino.mineauth.core.dialog.OAuthClientCreateDialog
 import party.morino.mineauth.core.dialog.OAuthClientCreateHandler
+import party.morino.mineauth.core.i18n.Translations.sendTranslated
+import party.morino.mineauth.core.i18n.Translations.translate
 import party.morino.mineauth.core.model.ClientId
 import party.morino.mineauth.core.repository.ClientType
 import party.morino.mineauth.core.repository.OAuthClientData
@@ -33,7 +39,7 @@ class OAuthClientCommand {
     fun createClient(sender: CommandSender) {
         // プレイヤーチェック
         if (sender !is Player) {
-            sender.sendMessage("このコマンドはプレイヤーのみ実行可能です")
+            sender.sendTranslated("mineauth.common.player_only")
             return
         }
 
@@ -51,28 +57,30 @@ class OAuthClientCommand {
 
         when (result) {
             is Either.Left -> {
-                sender.sendRichMessage("<red>クライアント一覧の取得に失敗しました</red>")
+                sender.sendTranslated("mineauth.command.oauth_client.list.fetch_failed")
             }
             is Either.Right -> {
                 val clients = result.value
                 if (clients.isEmpty()) {
-                    sender.sendRichMessage("<yellow>登録されているクライアントはありません</yellow>")
+                    sender.sendTranslated("mineauth.command.oauth_client.list.empty")
                     return
                 }
 
-                sender.sendRichMessage("<gold>===== OAuthクライアント一覧 =====</gold>")
-                sender.sendRichMessage("<gray>合計: ${clients.size}件</gray>")
-                sender.sendRichMessage("")
+                sender.sendTranslated("mineauth.command.oauth_client.list.header")
+                sender.sendTranslated("mineauth.command.oauth_client.list.total", MessageArgument.numeric("count", clients.size))
+                sender.sendMessage(Component.empty())
 
                 clients.forEach { client ->
                     // クライアントIDをクリックでコピー可能に
-                    sender.sendRichMessage(
-                        "<white>${client.clientName}</white> " +
-                            "<gray>(${client.clientType.value})</gray>"
+                    sender.sendTranslated(
+                        "mineauth.command.oauth_client.list.entry",
+                        MessageArgument.string("name", client.clientName),
+                        MessageArgument.string("type", client.clientType.value)
                     )
-                    sender.sendRichMessage(
-                        "  <gray>ID:</gray> <yellow><click:copy_to_clipboard:'${client.clientId}'>" +
-                            "${client.clientId}</click></yellow> <dark_gray>(クリックでコピー)</dark_gray>"
+                    sender.sendTranslated(
+                        "mineauth.command.oauth_client.list.entry_id",
+                        MessageArgument.string("id", client.clientId),
+                        copyTag(client.clientId)
                     )
                 }
             }
@@ -94,28 +102,30 @@ class OAuthClientCommand {
             is Either.Left -> {
                 when (result.value) {
                     is OAuthClientError.NotFound ->
-                        sender.sendRichMessage("<red>クライアントが見つかりません: ${clientId.value}</red>")
+                        sender.sendTranslated("mineauth.command.oauth_client.not_found", MessageArgument.string("id", clientId.value))
                     else ->
-                        sender.sendRichMessage("<red>クライアント情報の取得に失敗しました</red>")
+                        sender.sendTranslated("mineauth.command.oauth_client.info.fetch_failed")
                 }
             }
             is Either.Right -> {
                 val client = result.value
-                sender.sendRichMessage("<gold>===== クライアント詳細 =====</gold>")
-                sender.sendRichMessage("")
-                sender.sendRichMessage("<gray>クライアント名:</gray> <white>${client.clientName}</white>")
-                sender.sendRichMessage(
-                    "<gray>クライアントID:</gray> <yellow><click:copy_to_clipboard:'${client.clientId}'>" +
-                        "${client.clientId}</click></yellow> <dark_gray>(クリックでコピー)</dark_gray>"
+                sender.sendTranslated("mineauth.command.oauth_client.info.header")
+                sender.sendMessage(Component.empty())
+                sender.sendTranslated("mineauth.command.oauth_client.info.name", MessageArgument.string("name", client.clientName))
+                sender.sendTranslated(
+                    "mineauth.command.oauth_client.info.id",
+                    MessageArgument.string("id", client.clientId),
+                    copyTag(client.clientId)
                 )
-                sender.sendRichMessage("<gray>クライアント種別:</gray> <white>${client.clientType.value}</white>")
-                sender.sendRichMessage("<gray>リダイレクトURI:</gray>")
-                client.redirectUris.forEach { uri -> sender.sendRichMessage("  <white>$uri</white>") }
-                sender.sendRichMessage(
-                    "<gray>トークンイントロスペクション:</gray> <white>${introspectionStateLabel(client)}</white>"
+                sender.sendTranslated("mineauth.command.oauth_client.info.type", MessageArgument.string("type", client.clientType.value))
+                sender.sendTranslated("mineauth.command.oauth_client.info.redirect_uris")
+                client.redirectUris.forEach { uri -> sendRedirectUriLine(sender, uri) }
+                sender.sendTranslated(
+                    "mineauth.command.oauth_client.info.introspection",
+                    MessageArgument.component("state", introspectionStateLabel(sender, client))
                 )
-                sender.sendRichMessage("<gray>作成日時:</gray> <white>${client.createdAt}</white>")
-                sender.sendRichMessage("<gray>更新日時:</gray> <white>${client.updatedAt}</white>")
+                sender.sendTranslated("mineauth.command.oauth_client.info.created_at", MessageArgument.string("time", client.createdAt.toString()))
+                sender.sendTranslated("mineauth.command.oauth_client.info.updated_at", MessageArgument.string("time", client.updatedAt.toString()))
             }
         }
     }
@@ -142,13 +152,13 @@ class OAuthClientCommand {
             is Either.Left -> {
                 when (result.value) {
                     is OAuthClientError.NotFound ->
-                        sender.sendRichMessage("<red>クライアントが見つかりません: ${clientId.value}</red>")
+                        sender.sendTranslated("mineauth.command.oauth_client.not_found", MessageArgument.string("id", clientId.value))
                     else ->
-                        sender.sendRichMessage("<red>クライアントの削除に失敗しました</red>")
+                        sender.sendTranslated("mineauth.command.oauth_client.delete.failed")
                 }
             }
             is Either.Right -> {
-                sender.sendRichMessage("<green>クライアント「$clientName」を削除しました</green>")
+                sender.sendTranslated("mineauth.command.oauth_client.delete.success", MessageArgument.string("name", clientName))
             }
         }
     }
@@ -168,23 +178,22 @@ class OAuthClientCommand {
             is Either.Left -> {
                 when (result.value) {
                     is OAuthClientError.NotFound ->
-                        sender.sendRichMessage("<red>クライアントが見つかりません: ${clientId.value}</red>")
+                        sender.sendTranslated("mineauth.command.oauth_client.not_found", MessageArgument.string("id", clientId.value))
                     is OAuthClientError.InvalidCredentials ->
-                        sender.sendRichMessage("<red>このクライアントはPublicタイプのため、シークレットを持ちません</red>")
+                        sender.sendTranslated("mineauth.command.oauth_client.regenerate_secret.public_client")
                     else ->
-                        sender.sendRichMessage("<red>シークレットの再生成に失敗しました</red>")
+                        sender.sendTranslated("mineauth.command.oauth_client.regenerate_secret.failed")
                 }
             }
             is Either.Right -> {
                 val newSecret = result.value
-                sender.sendRichMessage("<green>クライアントシークレットを再生成しました！</green>")
-                sender.sendRichMessage("")
-                sender.sendRichMessage(
-                    "<gold><bold>⚠ 重要:</bold></gold> <white>クライアントシークレットは一度しか表示されません！</white>"
-                )
-                sender.sendRichMessage(
-                    "<gray>新しいシークレット:</gray> <yellow><click:copy_to_clipboard:'$newSecret'>" +
-                        "$newSecret</click></yellow> <dark_gray>(クリックでコピー)</dark_gray>"
+                sender.sendTranslated("mineauth.command.oauth_client.regenerate_secret.success")
+                sender.sendMessage(Component.empty())
+                sender.sendTranslated("mineauth.command.oauth_client.regenerate_secret.warning")
+                sender.sendTranslated(
+                    "mineauth.command.oauth_client.regenerate_secret.new_secret",
+                    MessageArgument.string("secret", newSecret),
+                    copyTag(newSecret)
                 )
             }
         }
@@ -234,18 +243,16 @@ class OAuthClientCommand {
             is Either.Left -> {
                 when (result.value) {
                     is OAuthClientError.NotFound ->
-                        sender.sendRichMessage("<red>クライアントが見つかりません: ${clientId.value}</red>")
+                        sender.sendTranslated("mineauth.command.oauth_client.not_found", MessageArgument.string("id", clientId.value))
                     is OAuthClientError.InvalidCredentials ->
-                        sender.sendRichMessage("<red>このクライアントはPublicタイプのため、トークンイントロスペクションの権限を持てません</red>")
+                        sender.sendTranslated("mineauth.command.oauth_client.introspection.public_client")
                     else ->
-                        sender.sendRichMessage("<red>トークンイントロスペクションの権限の更新に失敗しました</red>")
+                        sender.sendTranslated("mineauth.command.oauth_client.introspection.update_failed")
                 }
             }
             is Either.Right -> {
-                val state = if (allowed) "許可" else "拒否"
-                sender.sendRichMessage(
-                    "<green>クライアント「${result.value.clientName}」のトークンイントロスペクションを${state}しました</green>"
-                )
+                val key = if (allowed) "mineauth.command.oauth_client.introspection.allowed" else "mineauth.command.oauth_client.introspection.denied"
+                sender.sendTranslated(key, MessageArgument.string("name", result.value.clientName))
             }
         }
     }
@@ -253,14 +260,31 @@ class OAuthClientCommand {
     /**
      * client info に表示するトークンイントロスペクションの権限の状態を返す
      *
+     * @param sender 表示先（言語の決定に使う）
      * @param client 対象クライアント
-     * @return 表示用の文字列
+     * @return 表示用のコンポーネント
      */
-    private fun introspectionStateLabel(client: OAuthClientData): String = when {
+    private fun introspectionStateLabel(sender: CommandSender, client: OAuthClientData): Component = when {
         // Publicクライアントはイントロスペクションエンドポイントで認証できないため、権限の対象にならない
-        client.clientType != ClientType.CONFIDENTIAL -> "対象外（Publicクライアント）"
-        client.introspectionAllowed -> "許可"
-        else -> "拒否"
+        client.clientType != ClientType.CONFIDENTIAL -> sender.translate("mineauth.command.oauth_client.info.introspection_state.not_applicable")
+        client.introspectionAllowed -> sender.translate("mineauth.command.oauth_client.info.introspection_state.allowed")
+        else -> sender.translate("mineauth.command.oauth_client.info.introspection_state.denied")
+    }
+
+    /**
+     * クリックでコピーできる装飾タグを作る（値を含むクリックは翻訳文中に直接書けないため）
+     *
+     * @param value コピーさせる値
+     * @return 翻訳文の <copy>…</copy> で参照できる引数
+     */
+    private fun copyTag(value: String): ComponentLike =
+        MessageArgument.tag("copy", Tag.styling(ClickEvent.copyToClipboard(value)))
+
+    /**
+     * リダイレクトURIを1行で表示する
+     */
+    private fun sendRedirectUriLine(sender: CommandSender, uri: String) {
+        sender.sendTranslated("mineauth.command.oauth_client.redirect.item", MessageArgument.string("uri", uri))
     }
 
     /**
@@ -277,10 +301,13 @@ class OAuthClientCommand {
         updateRedirectUris(sender, clientId) { current ->
             // 既に登録済みなら一覧を変えずにエラーにする
             if (uri in current) {
-                Either.Left("このリダイレクトURIは登録済みです: $uri")
+                Either.Left(sender.translate("mineauth.command.oauth_client.redirect.already_registered", MessageArgument.string("uri", uri)))
             } else {
                 // 追加するURIだけを検証する（以前の規則で登録された値が残っていても追加できるようにする）
-                RedirectUriValidator.validateAddition(current, uri.trim()).mapLeft { it.message }
+                RedirectUriValidator.validateAddition(current, uri.trim()).mapLeft {
+                    // 拒否理由は翻訳キーで受け取り、実行者の言語で描画する
+                    sender.translate(it.translatable())
+                }
             }
         }
     }
@@ -298,8 +325,8 @@ class OAuthClientCommand {
     ) {
         updateRedirectUris(sender, clientId) { current ->
             when {
-                uri !in current -> Either.Left("このリダイレクトURIは登録されていません: $uri")
-                current.size == 1 -> Either.Left("最後のリダイレクトURIは削除できません")
+                uri !in current -> Either.Left(sender.translate("mineauth.command.oauth_client.redirect.not_registered", MessageArgument.string("uri", uri)))
+                current.size == 1 -> Either.Left(sender.translate("mineauth.command.oauth_client.redirect.last_uri"))
                 else -> Either.Right(current - uri)
             }
         }
@@ -310,16 +337,16 @@ class OAuthClientCommand {
      *
      * @param sender 実行者（結果を通知する）
      * @param clientId 対象クライアント
-     * @param transform 現在の一覧から新しい一覧を作る関数（失敗時はエラーメッセージ）
+     * @param transform 現在の一覧から新しい一覧を作る関数（失敗時は翻訳済みのエラーメッセージ）
      */
     private suspend fun updateRedirectUris(
         sender: CommandSender,
         clientId: ClientId,
-        transform: (List<String>) -> Either<String, List<String>>
+        transform: (List<String>) -> Either<Component, List<String>>
     ) {
         val client = when (val found = OAuthClientRepository.findById(clientId.value)) {
             is Either.Left -> {
-                sender.sendRichMessage("<red>クライアントが見つかりません: ${clientId.value}</red>")
+                sender.sendTranslated("mineauth.command.oauth_client.not_found", MessageArgument.string("id", clientId.value))
                 return
             }
             is Either.Right -> found.value
@@ -327,18 +354,18 @@ class OAuthClientCommand {
 
         val newUris = when (val transformed = transform(client.redirectUris)) {
             is Either.Left -> {
-                // 拒否理由には入力されたURIが含まれるため、MiniMessageのタグとして解釈させない
-                sender.sendRichMessage("<red>${MiniMessage.miniMessage().escapeTags(transformed.value)}</red>")
+                // 拒否理由は翻訳済み（入力されたURIはArgument.stringで渡しているためタグとして解釈されない）
+                sender.sendMessage(transformed.value)
                 return
             }
             is Either.Right -> transformed.value
         }
 
         when (val updated = OAuthClientRepository.update(clientId.value, redirectUris = newUris)) {
-            is Either.Left -> sender.sendRichMessage("<red>リダイレクトURIの更新に失敗しました</red>")
+            is Either.Left -> sender.sendTranslated("mineauth.command.oauth_client.redirect.update_failed")
             is Either.Right -> {
-                sender.sendRichMessage("<green>クライアント「${updated.value.clientName}」のリダイレクトURIを更新しました</green>")
-                updated.value.redirectUris.forEach { uri -> sender.sendRichMessage("  <white>$uri</white>") }
+                sender.sendTranslated("mineauth.command.oauth_client.redirect.updated", MessageArgument.string("name", updated.value.clientName))
+                updated.value.redirectUris.forEach { uri -> sendRedirectUriLine(sender, uri) }
             }
         }
     }
