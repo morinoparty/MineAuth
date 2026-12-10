@@ -1,5 +1,5 @@
 [versions]
-webauthn4j = "0.29.1.RELEASE"
+webauthn4j = "0.32.1.RELEASE"
 arrow = "2.3.0.1"
 paper = "26.3.build.265-stable"
 mccoroutine = "2.23.0"
