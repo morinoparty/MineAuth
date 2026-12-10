@@ -128,7 +128,7 @@ Table `browser_sessions` for browsers that remember signed-in accounts. See [Rem
 | csrf_secret | VARCHAR(64) | `9f8e7d6c...` | HMAC key for the CSRF token of this session |
 | created_at | BIGINT | `1765180800000` | Creation time |
 | last_seen_at | BIGINT | `1765184400000` | Last time the session was used |
-| expires_at | BIGINT INDEX | `1767772800000` | Absolute expiry. Extended when the player signs in again with a passkey or in-game approval |
+| expires_at | BIGINT INDEX | `1767772800000` | Absolute expiry. Extended when the player signs in again with a passkey |
 
 ---
 
@@ -142,7 +142,7 @@ Table `browser_session_accounts` for the accounts remembered in a browser. The a
 | browser_session_id | VARCHAR(36) FK | `019234ab-...` | Browser session (references BrowserSessions) |
 | player_uuid | VARCHAR(36) INDEX | `550e8400-...` | Player's Minecraft UUID |
 | display_name | VARCHAR(16) | `Steve` | Player name at the time of the login |
-| auth_time | BIGINT | `1765180800000` | Time the player signed in with a passkey or in-game approval. Used as `auth_time` in the ID Token |
+| auth_time | BIGINT | `1765180800000` | Time the player signed in with a passkey. Used as `auth_time` in the ID Token |
 | amr | VARCHAR(64) | `swk user mfa` | Authentication methods (RFC 8176), separated by spaces. Used as `amr` in the ID Token |
 | created_at | BIGINT | `1765180800000` | Creation time |
 | last_used_at | BIGINT | `1765184400000` | Last time the account was selected. The least recently used account is removed when a browser exceeds `session.maxAccountsPerBrowser` |
@@ -203,26 +203,7 @@ Table `passkey_enrollment_tokens` for the one-time links and codes issued by `/m
 | expires_at | BIGINT INDEX | `1765181700000` | Expiry, 15 minutes after issue |
 | consumed_at | BIGINT NULL | `NULL` | Time the link or code was used |
 
----
-
-## LoginApprovals
-
-Table `login_approvals` for in-game approvals (`/ma approve <code>`). The approval can be used only by the browser that displayed the code, for the same authorization request.
-
-| Column Name | Type | Example | Description |
-|-------------|------|---------|-------------|
-| code_hash | VARCHAR(64) PK | `a1b2c3d4...` | SHA-256 of the code |
-| browser_hash | VARCHAR(64) | `9f8e7d6c...` | SHA-256 of the value in the approval cookie of the browser |
-| request_hash | VARCHAR(64) | `0a1b2c3d...` | SHA-256 of the authorization request |
-| client_name | VARCHAR(255) | `My OAuth App` | Client name shown to the player in game |
-| approved_uuid | VARCHAR(36) NULL | `550e8400-...` | Player who approved. NULL until approved |
-| approved_name | VARCHAR(16) NULL | `Steve` | Name of that player |
-| created_at | BIGINT | `1765180800000` | Creation time |
-| expires_at | BIGINT INDEX | `1765181400000` | Expiry, 10 minutes after creation |
-| approved_at | BIGINT NULL | `NULL` | Approval time |
-| consumed_at | BIGINT NULL | `NULL` | Time the browser used the approval |
-
-Expired rows of `passkey_enrollment_tokens` and `login_approvals` are deleted by the same periodic cleanup as revoked tokens. The four passkey tables are created by `DatabaseMigrator` at startup.
+Expired rows of `passkey_enrollment_tokens` are deleted by the same periodic cleanup as revoked tokens. The three passkey tables are created by `DatabaseMigrator` at startup.
 
 ---
 
@@ -332,19 +313,6 @@ erDiagram
         VARCHAR(16) player_name
         BIGINT created_at
         BIGINT expires_at
-        BIGINT consumed_at "nullable"
-    }
-
-    LoginApprovals {
-        VARCHAR(64) code_hash PK "SHA-256"
-        VARCHAR(64) browser_hash
-        VARCHAR(64) request_hash
-        VARCHAR(255) client_name
-        VARCHAR(36) approved_uuid "nullable"
-        VARCHAR(16) approved_name "nullable"
-        BIGINT created_at
-        BIGINT expires_at
-        BIGINT approved_at "nullable"
         BIGINT consumed_at "nullable"
     }
 

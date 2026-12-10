@@ -33,7 +33,7 @@ The section is optional. A `config.json` without it uses the values shown above,
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `enabled` | boolean | `false` | Set to `true` to remember signed-in accounts and to show the account chooser |
-| `absoluteLifetimeDays` | number | `30` | Number of days a browser stays signed in, from 1 to 365. Signing in again with a passkey or in-game approval extends the period from that time |
+| `absoluteLifetimeDays` | number | `30` | Number of days a browser stays signed in, from 1 to 365. Signing in again with a passkey extends the period from that time |
 | `maxAccountsPerBrowser` | number | `5` | Maximum number of accounts remembered in one browser, from 1 to 10. When a new account would exceed the limit, the account that has not been used for the longest time is removed |
 | `rememberByDefault` | boolean | `true` | Initial state of the "Stay signed in on this browser" checkbox. It only sets the initial state, and the player can still clear the checkbox |
 | `cookieName` | string \| null | `null` | Name of the session cookie. With `null`, MineAuth uses `__Host-mineauth_session` when `server.baseUrl` uses https and `mineauth_session` when it uses http. A custom name must match `[A-Za-z0-9_-]{1,32}` and must not start with `__`. MineAuth adds the `__Host-` prefix itself on https |
@@ -44,7 +44,7 @@ A value outside its range makes the configuration fail to load. During `/mineaut
 A login is remembered only when all of the following are true:
 
 - `enabled` is `true`.
-- The player signed in with a passkey (`mineauth_action=passkey`) or in-game approval (`mineauth_action=approval_complete`).
+- The player signed in with a passkey (`mineauth_action=passkey`).
 - The player left the "Stay signed in on this browser" checkbox checked, so the page sent `remember=on`.
 - The form was submitted from the same origin as `server.baseUrl`.
 

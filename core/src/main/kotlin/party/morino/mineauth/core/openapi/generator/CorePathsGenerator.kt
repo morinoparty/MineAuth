@@ -286,7 +286,7 @@ class CorePathsGenerator {
                         Parameter(name = "code_challenge", location = "query", required = true, schema = Schema(type = "string"), description = "PKCE code challenge"),
                         Parameter(name = "code_challenge_method", location = "query", required = true, schema = Schema(type = "string"), description = "PKCE method. Must be S256"),
                         Parameter(name = "nonce", location = "query", required = false, schema = Schema(type = "string"), description = "OIDC nonce for replay protection"),
-                        Parameter(name = "prompt", location = "query", required = false, schema = Schema(type = "string"), description = "OIDC prompt. 'none' always fails with login_required because consent is never remembered. 'login' requires signing in again (passkey or in-game approval) even for a remembered account"),
+                        Parameter(name = "prompt", location = "query", required = false, schema = Schema(type = "string"), description = "OIDC prompt. 'none' always fails with login_required because consent is never remembered. 'login' requires signing in again with a passkey even for a remembered account"),
                         Parameter(name = "max_age", location = "query", required = false, schema = Schema(type = "integer"), description = "OIDC max_age in seconds. A remembered account authenticated earlier than this requires signing in again"),
                         Parameter(name = "login_hint", location = "query", required = false, schema = Schema(type = "string"), description = "Minecraft name or UUID used only to preselect a remembered account"),
                     ),
@@ -299,7 +299,6 @@ class CorePathsGenerator {
                 post = Operation(
                     summary = "Authorization request, sign-in or remembered account action",
                     description = "The authorization screen posts mineauth_action: 'passkey' signs in with the WebAuthn assertion in credential (PublicKeyCredential.toJSON() for the passkeyOptions embedded in the screen), " +
-                        "'approval_start' shows a code to approve in game with /ma approve (same-origin only, sets an HttpOnly cookie), 'approval_complete' signs in once the code in approval_code is approved (same browser and request only), " +
                         "'select_account' authorizes as a remembered account (slot id in account, csrf_token required, same-origin only), and 'forget_account' removes a remembered account from this browser. " +
                         "Password sign-in was removed: a body with username or password re-displays the screen with the password_disabled notice and never authenticates. " +
                         "Credentials combined with another action, an unknown action, or account without an action return invalid_request. Any other POST is an authorization request and displays the authorization screen. OIDC Core Section 3.1.2.1.",
@@ -322,9 +321,8 @@ class CorePathsGenerator {
                                         "prompt" to Schema(type = "string"),
                                         "max_age" to Schema(type = "integer"),
                                         "login_hint" to Schema(type = "string"),
-                                        "mineauth_action" to Schema(type = "string", description = "passkey, approval_start, approval_complete, select_account or forget_account"),
+                                        "mineauth_action" to Schema(type = "string", description = "passkey, select_account or forget_account"),
                                         "credential" to Schema(type = "string", description = "JSON of PublicKeyCredential.toJSON() for mineauth_action=passkey"),
-                                        "approval_code" to Schema(type = "string", description = "Code shown by approval_start, for mineauth_action=approval_complete"),
                                         "account" to Schema(type = "string", description = "Slot id of a remembered account"),
                                         "csrf_token" to Schema(type = "string", description = "Token embedded in the authorization screen"),
                                         "remember" to Schema(type = "string", description = "'on' to remember the login in this browser"),

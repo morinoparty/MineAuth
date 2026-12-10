@@ -47,7 +47,6 @@ import party.morino.mineauth.core.web.components.auth.ClientData
 import party.morino.mineauth.core.web.page.AuthorizePageRenderer
 import party.morino.mineauth.core.web.ratelimit.RateLimitTestSupport
 import arrow.core.right
-import party.morino.mineauth.core.web.passkey.LoginApprovalService
 import party.morino.mineauth.core.web.passkey.PasskeyAssertion
 import party.morino.mineauth.core.web.passkey.PasskeyService
 import party.morino.mineauth.core.web.router.auth.oauth.AuthorizeRouter.authorizeRouter
@@ -60,7 +59,7 @@ import kotlin.test.assertTrue
 
 /**
  * 認可画面のアカウント選択（記憶したアカウントでのログイン）のテスト
- * ログイン状態とゲーム内承認は実際のSQLiteに保存し、passkeyの検証だけをモックする
+ * ログイン状態は実際のSQLiteに保存し、passkeyの検証だけをモックする
  */
 class AuthorizeRouterSessionTest {
     @TempDir
@@ -232,39 +231,6 @@ class AuthorizeRouterSessionTest {
         }
 
         assertEquals("login_required", response.redirectParameters()["error"])
-    }
-
-    @Test
-    @DisplayName("In-game approval signs in only the browser that showed the code, after approval")
-    fun inGameApprovalIsBoundToBrowser() = withClient { client ->
-        val started = client.post(null, "mineauth_action" to "approval_start")
-        assertEquals(HttpStatusCode.OK, started.status)
-        val setCookie = assertNotNull(started.headers[HttpHeaders.SetCookie])
-        assertTrue(setCookie.startsWith("__Host-mineauth_approval=") && "HttpOnly" in setCookie)
-        val cookie = setCookie.substringBefore(';')
-        val html = started.bodyAsText()
-        val model = Json.parseToJsonElement(html.substringAfter("""type="application/json">""").substringBefore("</script>")).jsonObject
-        val code = model["approval"]!!.jsonObject["code"]!!.jsonPrimitive.content
-
-        // 承認前は待ち状態のまま、コードを表示し続ける
-        val pending = client.post(cookie, "mineauth_action" to "approval_complete", "approval_code" to code)
-        assertTrue(pending.bodyAsText().contains(""""notice":"approval_pending""""))
-
-        assertEquals("Sample", LoginApprovalService.approve(playerId, "Steve", code).getOrNull())
-
-        // コードを知っていても、別のブラウザ（Cookie無し）では使えない
-        val otherBrowser = client.post(null, "mineauth_action" to "approval_complete", "approval_code" to code)
-        assertTrue(otherBrowser.bodyAsText().contains(""""notice":"approval_expired""""))
-
-        val completed = client.post(cookie, "mineauth_action" to "approval_complete", "approval_code" to code)
-        assertNotNull(completed.redirectParameters()["code"])
-        val data = OAuthRouter.authorizedData.values.single()
-        assertEquals(playerId, data.uniqueId)
-        assertEquals(listOf("mca"), data.amr)
-
-        // 承認は1回だけ使える
-        val replay = client.post(cookie, "mineauth_action" to "approval_complete", "approval_code" to code)
-        assertTrue(replay.bodyAsText().contains(""""notice":"approval_expired""""))
     }
 
     private companion object {

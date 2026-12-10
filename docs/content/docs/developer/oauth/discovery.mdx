@@ -74,7 +74,7 @@ The `roles` scope and its claim are backed by [LuckPerms](https://luckperms.net/
 | `id_token_signing_alg_values_supported` | ID token signing algorithm |
 | `scopes_supported` | Supported scopes. `plugin` and `offline_access` are always included. `email` is included only when `server.emailFormat` is set, and `roles` only when LuckPerms is installed. |
 | `token_endpoint_auth_methods_supported` | Token endpoint authentication methods |
-| `claims_supported` | Supported claims. `amr` is the authentication method of the ID Token (RFC 8176), such as `["swk", "user"]` for a passkey or `["mca"]` for in-game approval. See [amr](./authorization#amr) |
+| `claims_supported` | Supported claims. `amr` is the authentication method of the ID Token (RFC 8176), such as `["swk", "user"]` for a passkey. See [amr](./authorization#amr) |
 | `grant_types_supported` | Supported grant types |
 | `code_challenge_methods_supported` | PKCE code challenge methods |
 | `introspection_endpoint` | Token introspection endpoint URL (RFC 7662) |

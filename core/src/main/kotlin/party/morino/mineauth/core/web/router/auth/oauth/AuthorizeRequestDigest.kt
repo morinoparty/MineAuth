@@ -8,7 +8,7 @@ import party.morino.mineauth.core.web.session.SessionSecrets
 /**
  * 認可リクエストを、改ざんを検出できる1つの値にまとめる
  *
- * CSRFトークン、passkeyのチャレンジ、ゲーム内承認を、表示した認可リクエストに結び付けるために使う。
+ * CSRFトークンとpasskeyのチャレンジを、表示した認可リクエストに結び付けるために使う。
  * hiddenフィールドから prompt=login や max_age を消して送り直すと値が変わるので、再認証の要求を利用者の手元で外せない
  */
 object AuthorizeRequestDigest : KoinComponent {

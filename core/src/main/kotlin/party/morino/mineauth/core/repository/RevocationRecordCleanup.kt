@@ -24,9 +24,8 @@ class RevocationRecordCleanup(private val logger: Logger) {
         cleanup("revoked_grants") { RevokedGrantRepository.cleanupExpired() }
         // ブラウザに記憶したアカウントも同じ周期で掃除する（期限切れのログイン状態と、保持期間を過ぎた失効済みのアカウント）
         cleanup("browser_sessions") { BrowserSessionRepository.cleanupExpired() }
-        // passkeyの登録トークンとゲーム内承認は短命なので、期限を過ぎたら削除する
+        // passkeyの登録トークンは短命なので、期限を過ぎたら削除する
         cleanup("passkey_enrollment_tokens") { PasskeyEnrollmentRepository.cleanupExpired() }
-        cleanup("login_approvals") { LoginApprovalRepository.cleanupExpired() }
     }
 
     /**

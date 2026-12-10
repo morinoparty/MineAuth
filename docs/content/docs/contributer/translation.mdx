@@ -22,7 +22,7 @@ The language is determined by the recipient. For a player it is the client langu
 ## Adding a Message
 
 1. Add the same key to both `.properties` files. If only one has it, the key is shown as is in the other language.
-2. Start the key with `mineauth.<area>.<file name>.`. For example, messages from `ApproveCommand` use `mineauth.command.approve.…`, and dialogs use `mineauth.dialog.…`.
+2. Start the key with `mineauth.<area>.<file name>.`. For example, messages from `RegisterCommand` use `mineauth.command.register.…`, and dialogs use `mineauth.dialog.…`.
 3. Write the value in MiniMessage. Include colors and styling in the translated text.
 4. At the call site, pass the key to one of the functions below.
 
@@ -65,15 +65,15 @@ A translation refers to an argument as `<name>`. Create arguments with `net.kyor
 Pass any value that a user or an external party can control, such as a client name or an error message, with `Argument.string`. The value is not parsed as MiniMessage tags, so no escaping is needed. Never embed such a string directly into a translation.
 
 ```kotlin
-// The client name is a value registered by the RP, so Argument.string keeps it from being parsed as tags
-player.sendTranslated(
-    "mineauth.command.approve.prompt.request",
-    Argument.string("client", pending.clientName)
+// The client name is entered by a user, so Argument.string keeps it from being parsed as tags
+sender.sendTranslated(
+    "mineauth.command.oauth_client.delete.success",
+    Argument.string("name", clientName)
 )
 ```
 
 ```properties
-mineauth.command.approve.prompt.request=<yellow>A browser is asking to sign in to <white><client></white> as you.</yellow>
+mineauth.command.oauth_client.delete.success=<green>Deleted client "<name>"</green>
 ```
 
 ### Numbers and Components
@@ -90,16 +90,16 @@ Do not write styling that contains dynamic values, such as the command to run on
 
 ```kotlin
 player.sendTranslated(
-    "mineauth.command.approve.prompt.button",
+    "mineauth.command.register.link",
     Argument.tag(
-        "approve",
-        Tag.styling(ClickEvent.runCommand("/ma approve ${HumanCode.display(normalized)} confirm"))
+        "open",
+        Tag.styling(ClickEvent.openUrl(link))
     )
 )
 ```
 
 ```properties
-mineauth.command.approve.prompt.button=<green><approve>[Approve]</approve></green>
+mineauth.command.register.link=<green>Open this link to register a passkey:</green> <yellow><open>[Register passkey]</open></yellow>
 ```
 
 To translate the hover text as well, pass a `Component` built with `sender.translate` to `HoverEvent.showText`.

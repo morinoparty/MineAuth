@@ -4,7 +4,7 @@ description: How players register a passkey and sign in on the authorization pag
 icon: FingerprintPattern
 ---
 
-Players sign in to websites that use MineAuth with a passkey, or by approving the sign-in in game. MineAuth has no player passwords. This page describes the steps for players. See [Passkeys](/docs/administrator/config/passkey) for the server settings.
+Players sign in to websites that use MineAuth with a passkey. MineAuth has no player passwords. This page describes the steps for players. See [Passkeys](/docs/administrator/config/passkey) for the server settings.
 
 ## Registering a Passkey
 
@@ -30,35 +30,13 @@ A player can register up to `passkey.maxPasskeysPerPlayer` passkeys (10 by defau
 
 ## Signing In
 
-When a website sends the player to the authorization page, the player signs in in one of the following ways.
+When a website sends the player to the authorization page, the player clicks the passkey button and chooses the passkey in the browser. No player name is needed, because the passkey identifies the player.
 
-### With a Passkey
-
-Click the passkey button and choose the passkey in the browser. No player name is needed, because the passkey identifies the player.
-
-### With In-game Approval
-
-Use this when the device cannot use passkeys, or before a passkey is registered. The server may have turned this option off.
-
-1. Choose to approve in game. The page shows a code.
-2. In game, run the command shown on the page.
-
-   ```
-   /ma approve <code>
-   ```
-
-3. MineAuth shows which website is asking to sign in. If it is the website you are signing in to, click **[Approve]**.
-4. Return to the browser. The page continues automatically, or click the button to continue.
-
-The code is valid for 10 minutes.
-
-:::warning[Only approve your own codes]
-Approving a code signs in the browser that shows it as you. Never run `/ma approve` with a code that someone else gave you, even if they claim to be staff.
-:::
+A passkey is the only way to sign in, so a player must [register one](#registering-a-passkey) first and use a browser that supports passkeys.
 
 ### Staying Signed In
 
-When the server enables [remembered accounts](/docs/administrator/config/session), the page offers "Stay signed in on this browser". The next time, the player can choose the account from a list instead of signing in again. Some websites still ask the player to sign in again with a passkey or in-game approval.
+When the server enables [remembered accounts](/docs/administrator/config/session), the page offers "Stay signed in on this browser". The next time, the player can choose the account from a list instead of signing in again. Some websites still ask the player to sign in again with a passkey.
 
 ## Managing Passkeys
 
@@ -79,7 +57,6 @@ None of these commands needs a permission. They can only be run by a player.
 | Command | Description |
 |---------|-------------|
 | `/ma register` | Get a link and a code to register a passkey |
-| `/ma approve <code>` | Approve a sign-in shown on the authorization page |
 | `/ma passkey list` | List your passkeys |
 | `/ma passkey remove <id>` | Remove a passkey |
 | `/ma passkey reset` | Remove all of your passkeys |

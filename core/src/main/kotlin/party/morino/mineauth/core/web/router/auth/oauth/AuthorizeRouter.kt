@@ -15,13 +15,9 @@ import party.morino.mineauth.core.file.data.JWTConfigData
 import party.morino.mineauth.core.file.data.MineAuthConfig
 import party.morino.mineauth.core.file.data.OAuthConfigData
 import party.morino.mineauth.core.file.data.SessionConfig
-import party.morino.mineauth.core.model.passkey.ApprovalState
 import party.morino.mineauth.core.model.session.RememberedAccount
-import party.morino.mineauth.core.web.passkey.HumanCode
-import party.morino.mineauth.core.web.passkey.LoginApprovalService
 import party.morino.mineauth.core.web.passkey.PasskeyFailure
 import party.morino.mineauth.core.web.passkey.PasskeyService
-import party.morino.mineauth.core.web.router.auth.data.ApprovalView
 import party.morino.mineauth.core.web.components.auth.UserInfoResponse
 import party.morino.mineauth.core.web.page.AuthorizePageRenderer
 import party.morino.mineauth.core.web.ratelimit.OAuthRateLimits
@@ -49,9 +45,6 @@ object AuthorizeRouter : KoinComponent {
     private const val CODE_LENGTH = 32
     private val CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".toCharArray()
 
-    // RFC 8176: ゲーム内の承認は、ブラウザとゲームという別の経路を使う認証（multiple-channel authentication）
-    private val APPROVAL_AMR = listOf("mca")
-
     // passkeyのチャレンジを、表示した認可リクエストに結び付けるための用途
     private const val PASSKEY_PURPOSE = "mineauth-passkey-v1"
 
@@ -61,7 +54,7 @@ object AuthorizeRouter : KoinComponent {
     /**
      * 認可エンドポイントのルーティングを設定
      * GET /authorize: 認可リクエストを検証して認可画面を表示
-     * POST /authorize: フォーム形式の認可リクエスト、passkeyでのログイン、ゲーム内承認、記憶したアカウントの選択・削除を処理
+     * POST /authorize: フォーム形式の認可リクエスト、passkeyでのログイン、記憶したアカウントの選択・削除を処理
      */
     fun Route.authorizeRouter() {
         route("/authorize") {
@@ -79,8 +72,6 @@ object AuthorizeRouter : KoinComponent {
                 when (val post = AuthorizePost.classify(formParameters)) {
                     AuthorizePost.PasswordLogin -> handlePasswordLogin(formParameters)
                     AuthorizePost.PasskeyLogin -> handlePasskeyLogin(formParameters)
-                    AuthorizePost.ApprovalStart -> handleApprovalStart(formParameters)
-                    AuthorizePost.ApprovalComplete -> handleApprovalComplete(formParameters)
                     AuthorizePost.SelectAccount -> handleSelectAccount(formParameters)
                     AuthorizePost.ForgetAccount -> handleForgetAccount(formParameters)
                     AuthorizePost.AuthorizationRequest -> handleAuthorizationRequest(formParameters)
@@ -114,14 +105,12 @@ object AuthorizeRouter : KoinComponent {
      * @param resolved このブラウザのログイン状態。無い場合はnull
      * @param notice 画面に表示するお知らせ
      * @param status 応答のステータスコード
-     * @param approval ゲーム内で承認を待っているログインのコード
      */
     private suspend fun RoutingContext.renderPage(
         request: ValidatedAuthorizeRequest,
         resolved: ResolvedSession?,
         notice: AuthorizeNotice? = null,
         status: HttpStatusCode = HttpStatusCode.OK,
-        approval: ApprovalView? = null,
     ) {
         // 設定は/mineauth reloadで置き換わるため、保持せずリクエストごとに取得する
         val oauthConfig = get<OAuthConfigData>()
@@ -156,8 +145,6 @@ object AuthorizeRouter : KoinComponent {
             rememberDefault = config.session.rememberByDefault.takeIf { config.session.enabled },
             // 画面を表示するたびに新しいチャレンジを発行し、この認可リクエストに結び付ける
             passkeyOptions = PasskeyService.requestOptions(AuthorizeRequestDigest.of(PASSKEY_PURPOSE, request)),
-            approvalAvailable = LoginApprovalService.enabled.takeIf { it },
-            approval = approval,
         )
 
         // ビューモデルを埋め込んだReactの認可画面を返す
@@ -247,7 +234,7 @@ object AuthorizeRouter : KoinComponent {
             request = request,
             uniqueId = account.playerUuid,
             playerName = account.displayName,
-            // ID Tokenのauth_timeは、passkeyなどで認証した時刻のまま
+            // ID Tokenのauth_timeは、passkeyで認証した時刻のまま
             authTime = account.authTime,
             amr = account.amr,
         )
@@ -379,78 +366,6 @@ object AuthorizeRouter : KoinComponent {
         }
 
         completeLogin(request, params, assertion.playerUuid, assertion.playerName, now, assertion.amr)
-    }
-
-    /**
-     * ゲーム内で承認するログインを始め、コードを表示する
-     *
-     * @param params フォームのパラメータ
-     */
-    private suspend fun RoutingContext.handleApprovalStart(params: Parameters) {
-        recordRequestAttributes(params)
-        val request = validateAuthorizationRequest(params).getOrElse { error ->
-            respondAuthorizeError(error, params)
-            return
-        }
-        val resolved = BrowserSessionService.resolve(call).resolved
-        // 無効な場合や他のサイトからの送信では、コードを発行しない
-        if (!LoginApprovalService.enabled) {
-            renderPage(request, resolved)
-            return
-        }
-        if (!BrowserSessionService.isSameOrigin(call)) {
-            renderPage(request, resolved, AuthorizeNotice.CSRF_FAILED, HttpStatusCode.Forbidden)
-            return
-        }
-        if (!acquireLoginAttempt(request)) return
-
-        val approval = LoginApprovalService.start(call, request).getOrElse {
-            renderPage(request, resolved, AuthorizeNotice.UNAVAILABLE)
-            return
-        }
-        renderPage(request, resolved, approval = approval)
-    }
-
-    /**
-     * ゲーム内で承認されたログインを使い、認可コードを発行する
-     *
-     * @param params フォームのパラメータ
-     */
-    private suspend fun RoutingContext.handleApprovalComplete(params: Parameters) {
-        recordRequestAttributes(params)
-        val request = validateAuthorizationRequest(params).getOrElse { error ->
-            respondAuthorizeError(error, params)
-            return
-        }
-        val resolved = BrowserSessionService.resolve(call).resolved
-        if (!LoginApprovalService.enabled) {
-            renderPage(request, resolved)
-            return
-        }
-        if (!BrowserSessionService.isSameOrigin(call)) {
-            renderPage(request, resolved, AuthorizeNotice.CSRF_FAILED, HttpStatusCode.Forbidden)
-            return
-        }
-
-        val codeInput = params[AuthorizePost.APPROVAL_CODE_FIELD]
-        val state = LoginApprovalService.complete(call, request, codeInput).getOrElse {
-            renderPage(request, resolved, AuthorizeNotice.UNAVAILABLE)
-            return
-        }
-        when (state) {
-            ApprovalState.Invalid -> renderPage(request, resolved, AuthorizeNotice.APPROVAL_EXPIRED)
-            // 承認を待っている間は、同じコードを表示し続ける
-            is ApprovalState.Pending -> renderPage(
-                request,
-                resolved,
-                AuthorizeNotice.APPROVAL_PENDING,
-                approval = codeInput?.let(HumanCode::normalize)?.let { ApprovalView(HumanCode.display(it), state.expiresAt) },
-            )
-            is ApprovalState.Approved -> {
-                Span.current().setAttribute(TelemetryAttributes.AUTH_RESULT, "in_game_approval")
-                completeLogin(request, params, state.playerUuid, state.playerName, System.currentTimeMillis(), APPROVAL_AMR)
-            }
-        }
     }
 
     /**

@@ -19,7 +19,7 @@ Players sign in with a passkey. Each player registers one by running the followi
 /ma register
 ```
 
-Players can also sign in without a passkey by approving the sign-in in game with `/ma approve <code>`. See [Signing In](/docs/administrator/player-sign-in) for the steps, and [Passkeys](/docs/administrator/config/passkey) for the server settings. Passkeys require `server.baseUrl` to use https with a domain name.
+A passkey is the only way for players to sign in. See [Signing In](/docs/administrator/player-sign-in) for the steps, and [Passkeys](/docs/administrator/config/passkey) for the server settings. Passkeys require `server.baseUrl` to use https with a domain name.
 
 :::warning[Upgrading from a version with player passwords]
 Player passwords are deleted when the new version starts, and `/ma change` is removed. See [Upgrading from Player Passwords](/docs/administrator/config/passkey#upgrading-from-player-passwords) before you upgrade.
@@ -139,7 +139,6 @@ Regenerating the secret will invalidate the old secret. Please update your appli
 | Command | Permission | Description |
 |---------|------------|-------------|
 | `/ma register` | - | Get a link and a code to register a passkey |
-| `/ma approve <code>` | - | Approve a sign-in shown on the authorization page |
 | `/ma passkey list` | - | List your passkeys |
 | `/ma passkey remove <id>` | - | Remove one of your passkeys |
 | `/ma passkey reset` | - | Remove all of your passkeys |

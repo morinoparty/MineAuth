@@ -136,7 +136,7 @@ class ConfigLoader : AbstractConfigLoader() {
      * server.baseUrlでpasskeyを使えるか確認する
      *
      * WebAuthnはhttps（またはlocalhost）のオリジンでしか使えず、RP IDにIPアドレスは使えない。
-     * パスワードは廃止したので、その場合はゲーム内の承認でしかログインできないことを知らせる
+     * ログインの手段はpasskeyだけなので、その場合は誰もログインできないことを知らせる
      *
      * @param config 読み込んだ設定
      */
@@ -147,14 +147,9 @@ class ConfigLoader : AbstractConfigLoader() {
         val isLocalhost = host == "localhost" || host.endsWith(".localhost")
         val secureContext = uri.scheme.equals("https", ignoreCase = true) || isLocalhost
         if (!isIpAddress && secureContext) return
-        val fallback = if (config.passkey.inGameApproval) {
-            "Players can only sign in with in-game approval (/ma approve)."
-        } else {
-            "passkey.inGameApproval is false, so no player can sign in."
-        }
         plugin.logger.warning(
             "Passkeys do not work with server.baseUrl (${config.server.baseUrl}): " +
-                "it must use https with a domain name, or localhost. $fallback"
+                "it must use https with a domain name, or localhost. No player can sign in."
         )
     }
 
