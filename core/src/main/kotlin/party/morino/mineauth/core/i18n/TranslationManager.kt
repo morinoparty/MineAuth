@@ -1,5 +1,7 @@
 package party.morino.mineauth.core.i18n
 
+import java.util.Locale
+
 /**
  * ゲーム内メッセージの翻訳データを管理するインターフェース
  *
@@ -7,7 +9,12 @@ package party.morino.mineauth.core.i18n
  */
 interface TranslationManager {
     /**
-     * 同梱の翻訳ファイルを読み込み、GlobalTranslatorへ登録する
+     * 翻訳が無い言語のプレイヤーとコンソールに使う言語（読み込み前は en_US）
+     */
+    val defaultLocale: Locale
+
+    /**
+     * 同梱の翻訳と運営者の上書きを読み込み、GlobalTranslatorへ登録する
      */
     fun load()
 
