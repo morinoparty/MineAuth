@@ -67,7 +67,8 @@ allprojects {
         compileKotlin {
             compilerOptions.jvmTarget.set(JvmTarget.JVM_25)
             compilerOptions.javaParameters = true
-            compilerOptions.languageVersion.set(KotlinVersion.KOTLIN_2_0)
+            // Kotlin 2.5.0 dropped language version 2.0, so pin to the newest minimum it accepts
+            compilerOptions.languageVersion.set(KotlinVersion.KOTLIN_2_2)
         }
         compileTestKotlin {
             compilerOptions.jvmTarget.set(JvmTarget.JVM_25)
