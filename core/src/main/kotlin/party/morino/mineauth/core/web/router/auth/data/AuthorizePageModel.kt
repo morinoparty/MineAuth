@@ -45,10 +45,6 @@ data class AuthorizePageModel(
     val rememberDefault: Boolean? = null,
     // navigator.credentials.get() に渡すオプション（PublicKeyCredentialRequestOptionsJSON）
     val passkeyOptions: JsonObject? = null,
-    // ゲーム内で承認するログインを使える場合true
-    val approvalAvailable: Boolean? = null,
-    // ゲーム内で承認を待っているログインのコード
-    val approval: ApprovalView? = null,
 ) {
     companion object {
         const val PAGE = "authorize"

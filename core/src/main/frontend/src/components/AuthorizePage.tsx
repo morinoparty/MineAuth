@@ -13,17 +13,15 @@ interface AuthorizePageProps {
   messages: Messages;
 }
 
-/** フォーム欄の表示。記憶したアカウントの選択か、passkey・ゲーム内承認のログインフォームか */
+/** フォーム欄の表示。記憶したアカウントの選択か、passkey のログインフォームか */
 type FormMode = "chooser" | "login";
 
-/** ログインし直しやログインの途中経過を伝えるお知らせ。アカウント選択ではなくログインフォームから始める */
+/** ログインのやり直しを求めるお知らせ。アカウント選択ではなくログインフォームから始める */
 const loginNotices: ReadonlySet<AuthorizeNotice> = new Set<AuthorizeNotice>([
   "session_expired",
   "reauth_required",
   "password_disabled",
   "passkey_failed",
-  "approval_pending",
-  "approval_expired",
 ]);
 
 /**
@@ -33,8 +31,8 @@ const loginNotices: ReadonlySet<AuthorizeNotice> = new Set<AuthorizeNotice>([
  */
 export const AuthorizePage = ({ model, messages }: AuthorizePageProps) => {
   const accounts = model.accounts ?? [];
-  // ゲーム内承認の待機中や、ログインし直しを求められた場合は、ログインフォームから始める
-  const loginFirst = model.approval != null || (model.notice != null && loginNotices.has(model.notice));
+  // ログインし直しを求められた場合は、ログインフォームから始める
+  const loginFirst = model.notice != null && loginNotices.has(model.notice);
   const [mode, setMode] = useState<FormMode>(() => (accounts.length > 0 && !loginFirst ? "chooser" : "login"));
   // 記憶したアカウントがあれば、ログインフォームからアカウント選択へ戻れるようにする
   const backToAccounts = accounts.length > 0 ? () => setMode("chooser") : undefined;

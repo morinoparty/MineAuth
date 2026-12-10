@@ -57,7 +57,7 @@ OpenID Connect defines the issuer as a URL that uses the https scheme and has no
 | URL with a query or fragment, including an empty one | `https://api.example.com?tenant=a` | Rejected |
 | URL that cannot be parsed, has no scheme, or has no host | `api.example.com` | Rejected |
 
-Passkeys have a stricter requirement than the table above. They work only with https and a domain name, or with `localhost`. With an http URL on any other host, or with an IP address, players can sign in only with in-game approval. See [https Requirement](/docs/administrator/config/passkey#https-requirement).
+Passkeys have a stricter requirement than the table above. They work only with https and a domain name, or with `localhost`. With an http URL on any other host, or with an IP address, players cannot sign in at all. See [https Requirement](/docs/administrator/config/passkey#https-requirement).
 
 A rejected value stops loading with an error that names the problem.
 

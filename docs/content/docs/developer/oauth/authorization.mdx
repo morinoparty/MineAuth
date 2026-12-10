@@ -5,7 +5,7 @@ description: Authorization endpoint behavior, parameters, and validation order
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The authorization endpoint starts the Authorization Code flow with PKCE. It validates the request, displays the sign-in page, and redirects to the client with an authorization code after the player signs in with a passkey or by approving the sign-in in game. When [remembered accounts](/docs/administrator/config/session) are enabled, the player can also authorize with an account that the browser remembers.
+The authorization endpoint starts the Authorization Code flow with PKCE. It validates the request, displays the sign-in page, and redirects to the client with an authorization code after the player signs in with a passkey. When [remembered accounts](/docs/administrator/config/session) are enabled, the player can also authorize with an account that the browser remembers.
 
 ## Endpoint
 
@@ -31,12 +31,12 @@ The forms on the authorization page are also submitted to this endpoint. A `POST
 | `code_challenge_method` | Yes | Must be `S256`. |
 | `nonce` | No | Copied into the ID Token. |
 | `prompt` | No | See [prompt](#prompt). |
-| `max_age` | No | Maximum time in seconds since the player last signed in with a passkey or in-game approval. Must be a non-negative integer. See [max_age](#max_age). |
+| `max_age` | No | Maximum time in seconds since the player last signed in with a passkey. Must be a non-negative integer. See [max_age](#max_age). |
 | `login_hint` | No | Player name or UUID. See [login_hint](#login_hint). |
 
 A parameter sent without a value, or with a value that contains only whitespace, is treated as if it were omitted (RFC 6749 Section 3.1).
 
-A parameter that appears more than once is rejected, even when one of its values is empty, because MineAuth cannot tell which value the client meant (RFC 6749 Section 3.1). This applies to the parameters in the table above, `request`, `request_uri`, and the form fields `mineauth_action`, `account`, `csrf_token`, `remember`, `credential`, and `approval_code`. Other parameters are not read, so repeating them has no effect.
+A parameter that appears more than once is rejected, even when one of its values is empty, because MineAuth cannot tell which value the client meant (RFC 6749 Section 3.1). This applies to the parameters in the table above, `request`, `request_uri`, and the form fields `mineauth_action`, `account`, `csrf_token`, `remember`, and `credential`. Other parameters are not read, so repeating them has no effect.
 
 RFC 6749 only recommends `state`, but MineAuth requires it to protect the redirect against cross-site request forgery. A request without `state` fails with `invalid_request`.
 
@@ -67,7 +67,7 @@ A repeated parameter is rejected before any value is checked. For example, `prom
 
 ## Login Rate Limits
 
-A `passkey` or `approval_start` submission that passes the checks above is then checked against the login limits, before the passkey is verified or a code is issued. When the submission is limited, it is not evaluated, and the response is a redirect to the validated `redirect_uri` with `error=temporarily_unavailable`, as RFC 6749 Section 4.1.2.1 specifies.
+A `passkey` submission that passes the checks above is then checked against the login limits, before the passkey is verified. When the submission is limited, it is not evaluated, and the response is a redirect to the validated `redirect_uri` with `error=temporarily_unavailable`, as RFC 6749 Section 4.1.2.1 specifies.
 
 ```
 ?error=temporarily_unavailable&error_description=Too+many+login+attempts.+Retry+after+30+seconds&state=...
@@ -82,7 +82,7 @@ The client should show the player a message and start the flow again after the w
 | Value | Behavior |
 |-------|----------|
 | `none` | Always fails with `login_required`. MineAuth does not remember consent, so it never issues a code without displaying the page, even when the browser has a remembered account. The response also does not reveal whether the browser has one. |
-| `login` | Displays the sign-in page. Remembered accounts are still listed, but each of them requires signing in again with a passkey or in-game approval. |
+| `login` | Displays the sign-in page. Remembered accounts are still listed, but each of them requires signing in again with a passkey. |
 | `consent` | Displays the sign-in page, which always lists the requested permissions. |
 | `select_account` | Displays the sign-in page. When the browser has remembered accounts, the page lists them so the player can choose one or use another account. |
 
@@ -92,7 +92,7 @@ The consent screen is displayed for every authorization request, whatever the va
 
 ## max_age
 
-When `max_age` is present, a remembered account can be selected only if the player signed in with it, by passkey or in-game approval, within the last `max_age` seconds. Otherwise the page asks the player to sign in again. `max_age=0` therefore always requires a new sign-in.
+When `max_age` is present, a remembered account can be selected only if the player signed in with it, by passkey, within the last `max_age` seconds. Otherwise the page asks the player to sign in again. `max_age=0` therefore always requires a new sign-in.
 
 The `auth_time` claim of the ID Token is the time the player actually signed in. When the player selects a remembered account, `auth_time` is the time of the earlier sign-in, not the time of the selection. Clients that use `max_age` should compare `auth_time` with the current time, as required by OpenID Connect Core 1.0 Section 3.1.2.1.
 
@@ -105,7 +105,6 @@ The ID Token contains the `amr` claim (RFC 8176), which tells how the player sig
 | Passkey that can be synced between devices (backup eligible) | `["swk", "user"]` |
 | Passkey bound to one device | `["hwk", "user"]` |
 | Passkey with user verification, such as a PIN or biometrics | `"mfa"` is added, for example `["swk", "user", "mfa"]` |
-| In-game approval | `["mca"]` |
 | Remembered account | The value of the original sign-in |
 
 User verification is requested as `preferred`, so a passkey sign-in without it is accepted. A client that requires multi-factor authentication should check for `mfa`.
@@ -122,37 +121,32 @@ The authorization page submits its forms as a native `POST` to the current URL. 
 
 | Field | Description |
 |-------|-------------|
-| `mineauth_action` | `passkey`, `approval_start`, `approval_complete`, `select_account`, or `forget_account`. |
+| `mineauth_action` | `passkey`, `select_account`, or `forget_account`. |
 | `credential` | Only with `passkey`. JSON string of `PublicKeyCredential.toJSON()` for the result of `navigator.credentials.get()` with the `passkeyOptions` embedded in the page. |
-| `approval_code` | Only with `approval_complete`. The code shown by `approval_start`. |
-| `remember` | `on` to remember the sign-in in this browser. Only with `passkey` and `approval_complete`. |
+| `remember` | `on` to remember the sign-in in this browser. Only with `passkey`. |
 | `account` | Identifier of a remembered account, taken from the page. Only with `select_account` and `forget_account`. The page never contains the player's UUID. |
-| `csrf_token` | Token embedded in the page. Required with `select_account` and `forget_account`. With `passkey` and `approval_complete`, it allows MineAuth to add the account to the accounts that the browser already remembers. |
+| `csrf_token` | Token embedded in the page. Required with `select_account` and `forget_account`. With `passkey`, it allows MineAuth to add the account to the accounts that the browser already remembers. |
 
-The page also sends `prompt` and `max_age` back unchanged when the request contained them, because they decide whether a remembered account can be selected. The passkey challenge and the in-game approval are bound to the authorization request, so they cannot be used for a request with different parameters.
+The page also sends `prompt` and `max_age` back unchanged when the request contained them, because they decide whether a remembered account can be selected. The passkey challenge is bound to the authorization request, so it cannot be used for a request with different parameters.
 
 A submission is handled as follows.
 
 | Submission | Result |
 |------------|--------|
 | `mineauth_action=passkey` | Verifies the passkey and redirects with a code. If the passkey is not registered, has been removed, or the challenge has expired, the page is displayed again with the `passkey_failed` notice and a new challenge. |
-| `mineauth_action=approval_start` | Displays the page again with a code for `/ma approve` and sets an HttpOnly cookie that binds the approval to this browser. |
-| `mineauth_action=approval_complete` | Redirects with a code once the player has approved the code in game. Until then, the page is displayed again with the `approval_pending` notice and the same code. An expired code, or a code started in another browser or for another request, displays the page with the `approval_expired` notice. |
 | `mineauth_action=select_account` | Redirects with a code for the selected account. If the account must sign in again because of `prompt=login` or `max_age`, the page is displayed again with the `reauth_required` notice. |
 | `mineauth_action=forget_account` | Removes the account from this browser and displays the page again. |
 | `username` or `password`, without `mineauth_action` or with `mineauth_action=password` | Sent by a page written for password sign-in. Nothing is authenticated: the page is displayed again with the `password_disabled` notice. |
 | `username` or `password` with any other `mineauth_action` | `invalid_request` |
 | An unknown `mineauth_action`, or `account` without `mineauth_action` | `invalid_request` |
 
-A sign-in with `passkey` or `approval_complete` is remembered only if remembered accounts are enabled, `remember=on` was sent, and the form came from the same origin as `server.baseUrl`.
-
-`approval_start` and `approval_complete` are accepted only from the same origin as `server.baseUrl`. When `passkey.inGameApproval` is `false`, they display the page again without a code.
+A sign-in with `passkey` is remembered only if remembered accounts are enabled, `remember=on` was sent, and the form came from the same origin as `server.baseUrl`.
 
 `select_account` and `forget_account` are accepted only from the same origin as `server.baseUrl` and with a valid `csrf_token`. When remembered accounts are disabled, these submissions display the page again. When the browser no longer has a valid session cookie, or the selected account has expired or been removed, the page is displayed again with the `session_expired` notice.
 
 When a same-origin or CSRF check fails, MineAuth responds with `403 Forbidden` and displays the page again with the `csrf_failed` notice.
 
-`passkey` and `approval_start` are counted by `rateLimit.loginAttemptsPerMinutePerIp`, and selections and removals by `rateLimit.sessionActionsPerMinutePerIp`. When a limit is reached, the response is a redirect with `error=temporarily_unavailable`. See [Login Rate Limits](#login-rate-limits).
+`passkey` is counted by `rateLimit.loginAttemptsPerMinutePerIp`, and selections and removals by `rateLimit.sessionActionsPerMinutePerIp`. When a limit is reached, the response is a redirect with `error=temporarily_unavailable`. See [Login Rate Limits](#login-rate-limits).
 
 ## Passkey Registration Endpoint
 

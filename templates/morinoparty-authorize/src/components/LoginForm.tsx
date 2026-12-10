@@ -5,8 +5,6 @@ import { Button } from "../chlorophyll";
 import type { Messages } from "../i18n";
 import type { AuthorizeModel } from "../model";
 import { getPasskey, isWebAuthnSupported, type WebAuthnFailure } from "../webauthn";
-import { ApprovalPanel } from "./ApprovalPanel";
-import { ApprovalStartForm } from "./ApprovalStartForm";
 import { AuthorizeHiddenFields } from "./AuthorizeHiddenFields";
 import { RememberCheckbox } from "./RememberCheckbox";
 
@@ -18,32 +16,7 @@ interface LoginFormProps {
 }
 
 /**
- * ゲーム内承認の待機中は送信のたびに画面ごと読み直され、チェックボックスがサーバーの初期値に戻ってしまう。
- * 利用者の選択を保つため、タブの中だけで値を覚えておく
- */
-const REMEMBER_STORAGE_KEY = "mineauth.remember";
-
-/** 記憶した「ログインしたままにする」の値を読む。ストレージが使えない場合は null */
-const readStoredRemember = (): boolean | null => {
-  try {
-    const value = sessionStorage.getItem(REMEMBER_STORAGE_KEY);
-    return value === null ? null : value === "on";
-  } catch {
-    return null;
-  }
-};
-
-/** 「ログインしたままにする」の値を覚える。プライベートブラウズなどで使えない場合は諦める */
-const storeRemember = (checked: boolean) => {
-  try {
-    sessionStorage.setItem(REMEMBER_STORAGE_KEY, checked ? "on" : "off");
-  } catch {
-    // 覚えられなくてもログインはできるので何もしない
-  }
-};
-
-/**
- * passkey かゲーム内承認でログインして認可するフォーム。
+ * passkey でログインして認可するフォーム。
  * POST /authorize が redirect_uri へ 302 で返すことで OAuth のフローが進むため、
  * fetch ではなくブラウザのネイティブなフォーム送信で現在の URL へ POST する
  */
@@ -53,18 +26,12 @@ export const LoginForm = ({ model, messages, onBackToAccounts }: LoginFormProps)
   // passkey の確認中と送信後はボタンを無効にする
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyFailure, setPasskeyFailure] = useState<WebAuthnFailure | null>(null);
-  // 承認の待機中（画面の読み直し）だけ、覚えておいた値を使う
-  const [remember, setRemember] = useState(() => (model.approval != null ? readStoredRemember() : null) ?? model.rememberDefault === true);
+  const [remember, setRemember] = useState(model.rememberDefault === true);
   const rememberAvailable = model.rememberAvailable === true;
   // サーバーが記憶を許可していない場合は remember を送らない
   const sendRemember = rememberAvailable && remember;
   const passkeyOptions = model.passkeyOptions;
   const passkeySupported = isWebAuthnSupported();
-
-  const changeRemember = (checked: boolean) => {
-    setRemember(checked);
-    storeRemember(checked);
-  };
 
   /**
    * passkey でログインする。
@@ -90,8 +57,8 @@ export const LoginForm = ({ model, messages, onBackToAccounts }: LoginFormProps)
 
   return (
     <div className={css({ width: "full", display: "flex", flexDirection: "column", gap: "5" })}>
-      {/* サーバーが記憶を許可している場合だけ表示する。passkey とゲーム内承認のどちらのフォームにも反映する */}
-      {rememberAvailable && <RememberCheckbox checked={remember} onChange={changeRemember} messages={messages} />}
+      {/* サーバーが記憶を許可している場合だけ表示する */}
+      {rememberAvailable && <RememberCheckbox checked={remember} onChange={setRemember} messages={messages} />}
 
       {passkeySupported && passkeyOptions != null ? (
         <form ref={passkeyFormRef} method="post" className={css({ display: "flex", flexDirection: "column", gap: "3" })}>
@@ -120,26 +87,9 @@ export const LoginForm = ({ model, messages, onBackToAccounts }: LoginFormProps)
           )}
         </form>
       ) : (
-        // http の IP アドレスなど、passkey を使えないページではゲーム内承認だけを案内する
+        // http の IP アドレスなど、passkey を使えないページでは、対応した環境を使うよう案内する
         <p className={css({ textStyle: "sm", color: "fg.muted" })}>{messages.passkeyUnsupported}</p>
       )}
-
-      {model.approvalAvailable === true &&
-        (model.approval != null ? (
-          // 承認の待機中はコードを表示し、承認されたかを自動で確かめる。新しい画面ごとに確認を予約し直す
-          <ApprovalPanel model={model} approval={model.approval} remember={sendRemember} messages={messages} />
-        ) : (
-          <>
-            <div aria-hidden className={css({ display: "flex", alignItems: "center", gap: "3", color: "fg.muted", textStyle: "sm" })}>
-              <span className={css({ flex: "1", height: "1px", bg: "border.subtle" })} />
-              {messages.orDivider}
-              <span className={css({ flex: "1", height: "1px", bg: "border.subtle" })} />
-            </div>
-            <ApprovalStartForm model={model} disabled={passkeyBusy}>
-              {messages.approveInGame}
-            </ApprovalStartForm>
-          </>
-        ))}
 
       {onBackToAccounts && (
         <Button type="button" intent="plain" size="md" disabled={passkeyBusy} onClick={onBackToAccounts} className={css({ width: "full" })}>

@@ -27,7 +27,6 @@ object AuthorizationRequestValidator {
         AuthorizePost.CSRF_FIELD,
         AuthorizePost.REMEMBER_FIELD,
         AuthorizePost.CREDENTIAL_FIELD,
-        AuthorizePost.APPROVAL_CODE_FIELD,
     )
 
     /**

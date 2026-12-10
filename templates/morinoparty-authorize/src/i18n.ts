@@ -22,19 +22,6 @@ interface Messages {
   passkeyCancelled: string;
   passkeyError: string;
   passkeyUnsupported: string;
-  // ゲーム内承認
-  orDivider: string;
-  approveInGame: string;
-  approvalTitle: string;
-  approvalInstructions: string;
-  copy: string;
-  copied: string;
-  approvalExpiresIn: (time: string) => string;
-  approvalExpired: string;
-  approvalWaiting: string;
-  approvalContinue: string;
-  approvalRestart: string;
-  approvalWarning: string;
   // passkey が無い利用者への案内
   noPasskey: string;
   noPasskeyAfter: string;
@@ -80,20 +67,8 @@ const messages: Record<Locale, Messages> = {
     backToAccounts: "Back to saved accounts",
     signInWithPasskey: "Sign in with passkey",
     passkeyCancelled: "The passkey prompt was closed. Try again when you're ready.",
-    passkeyError: "The passkey could not be used. Try again, or approve the sign-in in game.",
-    passkeyUnsupported: "This browser can't use passkeys on this page. Approve the sign-in in game instead.",
-    orDivider: "or",
-    approveInGame: "Approve in game instead",
-    approvalTitle: "Approve in Minecraft",
-    approvalInstructions: "Join the server and run this command:",
-    copy: "Copy",
-    copied: "Copied",
-    approvalExpiresIn: (time) => `Expires in ${time}`,
-    approvalExpired: "This code has expired. Get a new one to try again.",
-    approvalWaiting: "Waiting for approval. This page checks automatically.",
-    approvalContinue: "Continue",
-    approvalRestart: "Get a new code",
-    approvalWarning: "Only enter codes shown on your own screen. Never approve a code that someone else sent you.",
+    passkeyError: "The passkey could not be used. Try again.",
+    passkeyUnsupported: "This browser can't use passkeys on this page. Use a browser or device that supports passkeys.",
     noPasskey: "No passkey yet? Join the server and run",
     noPasskeyAfter: "to create one.",
     registerPasskeyLink: "Have a registration code? Register a passkey",
@@ -117,16 +92,14 @@ const messages: Record<Locale, Messages> = {
     enrollDoneDescription: "You can now sign in with it on the authorization screen. You can close this page.",
     enrollManage: "Manage your passkeys in game with",
     notices: {
-      session_expired: "Your saved sign-in has expired. Please sign in again with a passkey or in-game approval.",
+      session_expired: "Your saved sign-in has expired. Please sign in again with a passkey.",
       account_removed: "The account was removed from this browser.",
       csrf_failed: "The page has expired. Please try again.",
-      reauth_required: "Please sign in again with a passkey or in-game approval to continue.",
+      reauth_required: "Please sign in again with a passkey to continue.",
       password_disabled:
-        "Passwords are no longer supported. Sign in with a passkey or approve in game. To create a passkey, run /ma register in game.",
+        "Passwords are no longer supported. Sign in with a passkey. To create one, run /ma register in game.",
       passkey_failed:
-        "The passkey was not accepted. It may not be registered, may have been removed, or the page was open too long. Try again, or approve in game.",
-      approval_pending: "Not approved yet. Run the command below in game, then continue.",
-      approval_expired: "The code has expired or belongs to another browser. Please start again.",
+        "The passkey was not accepted. It may not be registered, may have been removed, or the page was open too long. Try again.",
       unavailable: "The server is temporarily unavailable. Please try again later.",
     },
     enrollNotices: {
@@ -161,20 +134,8 @@ const messages: Record<Locale, Messages> = {
     backToAccounts: "保存したアカウントに戻る",
     signInWithPasskey: "passkey でサインイン",
     passkeyCancelled: "passkey の確認が閉じられました。準備ができたらもう一度お試しください。",
-    passkeyError: "passkey を使えませんでした。もう一度試すか、ゲーム内で承認してください。",
-    passkeyUnsupported: "このブラウザでは、このページで passkey を使えません。ゲーム内で承認してください。",
-    orDivider: "または",
-    approveInGame: "ゲーム内で承認する",
-    approvalTitle: "Minecraft で承認",
-    approvalInstructions: "サーバーに参加して、次のコマンドを実行してください:",
-    copy: "コピー",
-    copied: "コピーしました",
-    approvalExpiresIn: (time) => `残り ${time}`,
-    approvalExpired: "コードの有効期限が切れました。新しいコードを発行してやり直してください。",
-    approvalWaiting: "承認を待っています。このページは自動で確認します。",
-    approvalContinue: "続ける",
-    approvalRestart: "新しいコードを発行",
-    approvalWarning: "自分の画面に表示されたコードだけを入力してください。他の人から送られたコードは承認しないでください。",
+    passkeyError: "passkey を使えませんでした。もう一度お試しください。",
+    passkeyUnsupported: "このブラウザでは、このページで passkey を使えません。passkey に対応したブラウザや端末を使ってください。",
     noPasskey: "passkey がまだ無い場合は、サーバーに参加して",
     noPasskeyAfter: "を実行して作成してください。",
     registerPasskeyLink: "登録コードをお持ちの場合: passkey を登録する",
@@ -198,16 +159,14 @@ const messages: Record<Locale, Messages> = {
     enrollDoneDescription: "認可画面でこの passkey を使ってサインインできます。このページは閉じて構いません。",
     enrollManage: "登録した passkey はゲーム内で次のコマンドから管理できます:",
     notices: {
-      session_expired: "保存したログインの有効期限が切れました。passkey かゲーム内の承認でサインインし直してください。",
+      session_expired: "保存したログインの有効期限が切れました。passkey でサインインし直してください。",
       account_removed: "アカウントをこのブラウザから削除しました。",
       csrf_failed: "ページの有効期限が切れました。もう一度お試しください。",
-      reauth_required: "続けるには、passkey かゲーム内の承認でサインインし直してください。",
+      reauth_required: "続けるには、passkey でサインインし直してください。",
       password_disabled:
-        "パスワードでのログインは廃止されました。passkey でサインインするか、ゲーム内で承認してください。passkey はゲーム内で /ma register を実行して作成できます。",
+        "パスワードでのログインは廃止されました。passkey でサインインしてください。passkey はゲーム内で /ma register を実行して作成できます。",
       passkey_failed:
-        "passkey を受け付けられませんでした。登録されていない、削除された、またはページを開いてから時間が経ちすぎた可能性があります。もう一度試すか、ゲーム内で承認してください。",
-      approval_pending: "まだ承認されていません。ゲーム内で下のコマンドを実行してから続けてください。",
-      approval_expired: "コードの有効期限が切れたか、別のブラウザのコードです。最初からやり直してください。",
+        "passkey を受け付けられませんでした。登録されていない、削除された、またはページを開いてから時間が経ちすぎた可能性があります。もう一度お試しください。",
       unavailable: "サーバーで一時的な問題が発生しています。しばらくしてからお試しください。",
     },
     enrollNotices: {
