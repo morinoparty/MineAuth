@@ -49,6 +49,21 @@ jobs:
       - name: Check placeholder
         run: grep -q '<script id="mineauth-model" type="application/json">__MINEAUTH_MODEL__</script>' dist/index.html
 
+      # 公開リポジトリに画像を平文で置かないよう、カバー画像は age で暗号化してある
+      # 復号した中身をログに出さないこと
+      - name: Decrypt cover images
+        env:
+          COVER_AGE_KEY: ${{ secrets.COVER_AGE_KEY }}
+        run: |
+          if [ -z "$COVER_AGE_KEY" ]; then
+            echo "::error::COVER_AGE_KEY must be set"
+            exit 1
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age
+          age -d -i <(printf '%s\n' "$COVER_AGE_KEY") cover.tar.gz.age | tar xz
+          jq -e '.images | length > 0' cover/covers.json > /dev/null
+
       # MineAuth は web/authorize.html の更新を次のリクエストで反映するので、サーバーの再起動は不要
       - name: Upload to Pelican servers
         env:
@@ -61,6 +76,26 @@ jobs:
             exit 1
           fi
 
+          # ローカルのファイルを、サーバーの plugins/MineAuth/ 以下へ書き込む
+          upload() {
+            curl --fail-with-body -sS -X POST \
+              -H "Authorization: Bearer $API_KEY" \
+              -H "Accept: application/json" \
+              -H "Content-Type: text/plain" \
+              --data-binary "@$2" \
+              "${PANEL_URL%/}/api/client/servers/$1/files/write?file=%2Fplugins%2FMineAuth%2F$3"
+          }
+
+          # 画像名をログに出さないよう、カバー画像はサーバーごとの成否だけを表示する
+          # covers.json が未配置の画像を指さないよう、画像を先に送る
+          upload_covers() {
+            local image
+            for image in cover/*.avif; do
+              upload "$1" "$image" "assets%2Fcover%2F$(basename "$image")" || return 1
+            done
+            upload "$1" cover/covers.json "assets%2Fcover%2Fcovers.json"
+          }
+
           failed=0
           # カンマ区切りのサーバー ID を順に処理し、1台が失敗しても残りのサーバーへのデプロイは続ける
           IFS=',' read -ra servers <<< "$SERVER_IDS"
@@ -69,12 +104,7 @@ jobs:
             [ -z "$server" ] && continue
 
             echo "Deploying to $server"
-            if ! curl --fail-with-body -sS -X POST \
-              -H "Authorization: Bearer $API_KEY" \
-              -H "Accept: application/json" \
-              -H "Content-Type: text/plain" \
-              --data-binary @dist/index.html \
-              "${PANEL_URL%/}/api/client/servers/$server/files/write?file=%2Fplugins%2FMineAuth%2Fweb%2Fauthorize.html"; then
+            if ! { upload "$server" dist/index.html "web%2Fauthorize.html" && upload_covers "$server"; }; then
               echo "::error::Failed to deploy to $server"
               failed=1
             fi

@@ -2,3 +2,5 @@ node_modules/
 styled-system/
 dist/
 .env
+# Decrypted cover images. Only cover.tar.gz.age is committed
+/cover/

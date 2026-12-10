@@ -27,7 +27,7 @@ MineAuth reloads `web/authorize.html` on the next request after the file changes
 
 ### Automatic Deployment
 
-The `deploy authorize page` workflow builds the page and uploads `dist/index.html` to each server through the Pelican Panel client API. It runs on pushes to `master` that change this directory, and can also be run manually. Cover images are not deployed by the workflow.
+The `deploy authorize page` workflow builds the page and uploads `dist/index.html` and the [cover images](#encrypted-archive) to each server through the Pelican Panel client API. It runs on pushes to `master` that change this directory, and can also be run manually. Files that were removed from the archive are not deleted from the servers.
 
 Configure the following repository secrets:
 
@@ -36,6 +36,7 @@ Configure the following repository secrets:
 | `PELICAN_PANEL_URL` | URL of the panel, such as `https://panel.example.com`. |
 | `PELICAN_SERVER_IDS` | Comma-separated server identifiers, such as `1a2b3c4d,5e6f7a8b`. |
 | `PELICAN_CLIENT_API_KEY` | Client API key of a user that can write files on every listed server. |
+| `COVER_AGE_KEY` | age private key that decrypts `cover.tar.gz.age`. |
 
 To set them from a file, copy `.env.example` to `.env`, fill in the values, and run the following command. `.env` is ignored by Git.
 
@@ -71,3 +72,19 @@ The page reads `assets/cover/covers.json` and displays one image at random on sc
 | `position` | No | CSS `object-position`. The default is `center`. |
 
 If any entry is invalid, the whole file is ignored.
+
+### Encrypted Archive
+
+`cover.tar.gz.age` contains the `cover/` directory (`covers.json` and the images), encrypted with [age](https://age-encryption.org) because this repository is public. Never commit the decrypted files. The workflow decrypts the archive with the `COVER_AGE_KEY` secret and uploads its files to `plugins/MineAuth/assets/cover/`. The images themselves are public once deployed, because `/assets` is served without authentication.
+
+Run the following commands in this directory. Decryption requires the private key of one of the recipients in `cover.recipients.txt`.
+
+```bash
+# Decrypt to ./cover, which is ignored by Git
+age -d -i <private key file> cover.tar.gz.age | tar xz
+
+# Encrypt again after a change
+tar cz cover | age -R cover.recipients.txt -o cover.tar.gz.age
+```
+
+To replace the key of the workflow, generate one with `age-keygen`, update `cover.recipients.txt`, encrypt again, and run `gh secret set COVER_AGE_KEY < <private key file>`.
