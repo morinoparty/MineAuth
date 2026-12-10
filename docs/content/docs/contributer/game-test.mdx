@@ -15,9 +15,8 @@ The unit tests cover the logic of MineAuth. The game tests cover only what needs
 
 | File | Role |
 |------|------|
-| `MineAuthServer.kt` | The fukurou `GameServerExtension`. It starts one Paper server with the MineAuth shadow JAR, LuckPerms (a hard dependency) and a `plugins/MineAuth/config.json` that sets a free HTTP port and `baseUrl` `http://127.0.0.1:<port>`. No player joins. |
-| `MineAuthHttpClient.kt` | Calls the HTTP server and waits until it returns `200`. |
-| `MineAuthGameTest.kt` | The tests. |
+| `MineAuthServer.kt` | The fukurou `GameServerExtension`. It starts one Paper server with the MineAuth shadow JAR and LuckPerms (a hard dependency). `port("api")` picks a free HTTP port, and `file` writes a `plugins/MineAuth/config.json` with that port and `baseUrl` `http://127.0.0.1:<port>` before the server starts. No player joins. |
+| `MineAuthGameTest.kt` | The tests. They call the HTTP server with `server.http("api")` and retry with `eventually` while it starts. |
 
 A player-driven login is not tested. Creating an OAuth client (`/mineauth client create`) opens a dialog, and fukurou can only send keyboard input, so the authorization code flow cannot be completed from chat commands.
 
@@ -48,15 +47,7 @@ The `upload-s3` job then builds the fukurou viewer from that artifact with `mori
 
 ## Running Locally
 
-fukurou requires Linux on x86_64 with Xvfb, xdotool and xmodmap on `PATH`, even though these tests use no client. On Debian or Ubuntu, install the packages with:
-
-```bash
-sudo apt-get install --no-install-recommends -y \
-  xvfb xdotool x11-xserver-utils libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 libopenal1 \
-  libvulkan1 mesa-vulkan-drivers libxrandr2 libxinerama1 libxcursor1 libxi6
-```
-
-Then run the tests. pnpm is also required, because the build includes the authorization page.
+fukurou requires Linux on x86_64. These tests use no client, so Xvfb, xdotool and xmodmap are not needed. pnpm is required, because the build includes the authorization page.
 
 ```bash
 ./gradlew :core:gameTest -Pfukurou.acceptEula=true
@@ -66,10 +57,13 @@ Then run the tests. pnpm is also required, because the build includes the author
 |----------|-------------|
 | `fukurou.acceptEula` | Must be `true`. Setting it means that you accept the Minecraft EULA. |
 | `fukurou.minecraftVersion` | The Minecraft version of the server. The default is `DEFAULT_MINECRAFT_VERSION` in `MineAuthServer.kt`, which is kept equal to the `paper-api` version in `gradle/libs.versions.toml`. |
-| `fukurou.missingHost` | `skip` skips the tests instead of failing when Xvfb, xdotool or xmodmap is missing. Use it to check that the game tests compile on a machine without these packages. |
 | `fukurou.keepWork` | `true` keeps the server directory after the run for debugging. |
 
 By default, fukurou keeps its caches in `core/.fukurou-work/` and writes the results to `core/fukurou-out/`. Both directories are ignored by Git.
+
+<Callout type="warn">
+fukurou records the URL and the first 4096 characters of the request and response bodies of every HTTP call in `result.json`, which is published with the pull request preview. Send tokens only in headers, which are never recorded, and do not call an endpoint that returns a token.
+</Callout>
 
 ## Adding Game Tests
 
