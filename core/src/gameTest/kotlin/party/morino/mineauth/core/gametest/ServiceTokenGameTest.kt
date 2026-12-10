@@ -57,9 +57,12 @@ class ServiceTokenGameTest {
         player.screenshot("service-create-dialog")
         // 入力欄と作成ボタンの位置。fukurou のウィンドウは常に 1280x720 なので、ダイアログの配置は変わらない
         player.click(640, 262)
+        // クライアントは入力をフレームごとに処理するので、入力欄が選ばれる前に打った文字は失われる
+        pause(1.seconds)
         player.typeText(SERVICE_NAME)
         player.click(482, 688)
-        player.awaitChat(Regex("Service account created!"))
+        // 打った文字が欠けていれば、トークンの発行ではなくここで失敗させる
+        player.awaitChat(Regex("Service name: $SERVICE_NAME$"))
     }
 
     /**
