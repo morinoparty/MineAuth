@@ -6,6 +6,7 @@ import net.kyori.adventure.text.TranslatableComponent
 import net.kyori.adventure.translation.GlobalTranslator
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
+import org.koin.core.context.GlobalContext
 import java.util.Locale
 
 /**
@@ -16,11 +17,11 @@ import java.util.Locale
  * - クリックなど値を含む装飾は Argument.tag(名前, Tag.styling(...)) で渡し、翻訳文では <名前>…</名前> で囲む
  */
 object Translations {
-    // 対応していない言語のときに使う言語
-    val FALLBACK_LOCALE: Locale = Locale.US
+    // 設定が無いときに、翻訳の無い言語のプレイヤーとコンソールに使う言語
+    val BUILTIN_DEFAULT_LOCALE: Locale = Locale.US
 
     // 翻訳ファイルを同梱している言語
-    val SUPPORTED_LOCALES: List<Locale> = listOf(Locale.JAPAN, Locale.US)
+    val BUNDLED_LOCALES: List<Locale> = listOf(Locale.JAPAN, Locale.US)
 
     /**
      * 翻訳キーを指定した言語で描画する
@@ -34,9 +35,15 @@ object Translations {
         GlobalTranslator.render(Component.translatable(key, *args), locale)
 
     /**
-     * 送信先の言語を返す（プレイヤー以外のコンソールなどは英語）
+     * 送信先の言語を返す（プレイヤー以外のコンソールなどは translation.defaultLocale）
      */
-    fun CommandSender.messageLocale(): Locale = (this as? Player)?.locale() ?: FALLBACK_LOCALE
+    fun CommandSender.messageLocale(): Locale = (this as? Player)?.locale() ?: defaultLocale()
+
+    /**
+     * 設定された既定の言語を返す（翻訳を読み込む前やテストでは en_US）
+     */
+    private fun defaultLocale(): Locale =
+        GlobalContext.getOrNull()?.getOrNull<TranslationManager>()?.defaultLocale ?: BUILTIN_DEFAULT_LOCALE
 
     /**
      * 送信先の言語で翻訳キーを描画する（ダイアログのタイトルやボタンなどに使う）
