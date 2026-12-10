@@ -15,21 +15,44 @@ MineAuth's in-game messages, such as command responses, approval prompts, and di
 
 ## How the Display Language Is Chosen
 
-Messages are shown per player, in the language set in that player's Minecraft client. There is no server-side setting for this.
+Messages are shown per player, in the language set in that player's Minecraft client.
 
-- Players whose client language is Japanese see Japanese, and players whose client language is English (`en_US`) see English.
-- Players using any other language see `en_US`.
-- Output from commands run in the console is always `en_US`.
+- Players whose client language has translations (Japanese, English, or a language you added) see that language.
+- Players using any other language see the default language, which is `en_US` unless `translation.defaultLocale` says otherwise.
+- Output from commands run in the console uses the default language.
 
-## Translation Files
+## Changing the Default Language
 
-The translations are bundled in the MineAuth JAR (`translate/ja_JP.properties` and `translate/en_US.properties`). They are not written to the server's data folder, and there is currently no file for overriding the text.
+Set `translation.defaultLocale` in `config.json`. The section is optional; without it the default language is `en_US`.
 
-They are not written out because a file from an older version would lack the messages added by an update, and the untranslated keys would then appear in chat as they are. To change the text, edit the translation files and rebuild MineAuth.
+```json5
+{
+  "translation": {
+    "defaultLocale": "ja_JP"
+  }
+}
+```
+
+The value must be a locale in the same form as the file names, such as `en_US` or `ja_JP`. It must be a bundled language or a language you added with a file in `plugins/MineAuth/translate/`. If no translations exist for it, MineAuth logs a warning and uses `en_US`.
+
+## Overriding the Text
+
+The translations are bundled in the MineAuth JAR (`translate/ja_JP.properties` and `translate/en_US.properties`). To change some of the text, create `plugins/MineAuth/translate/<locale>.properties` and write only the keys you want to change. Values are [MiniMessage](https://docs.advntr.dev/minimessage/format.html), and the file must be saved as UTF-8.
+
+```properties
+# plugins/MineAuth/translate/ja_JP.properties
+mineauth.command.approve.disabled=<red>このサーバーではゲーム内承認を使えません。</red>
+```
+
+- Keys you do not write keep the bundled text, so messages added by later versions still appear after an update.
+- Keys that MineAuth does not know are reported in the log and ignored. Look up the keys in the bundled files in the [repository](https://github.com/morinoparty/MineAuth/tree/master/core/src/main/resources/translate).
+- A file for a language that is not bundled, such as `fr_FR.properties`, adds that language. Keys it does not contain are shown in English.
+- A file that cannot be read is reported in the log and ignored.
+- Do not start a value with spaces, because `.properties` drops leading whitespace.
 
 ## Behavior on Reload
 
-Running `/mineauth reload` reloads the translation data together with the configuration files. However, the translations are bundled in the JAR, so a reload never changes the text. After replacing the JAR, restart the server instead of reloading.
+Running `/mineauth reload` reloads the translation files and `translation.defaultLocale` together with the other configuration files.
 
 ## Adding or Fixing Translations
 

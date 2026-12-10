@@ -85,14 +85,14 @@ class ConfigLoader : AbstractConfigLoader() {
     }
 
     /**
-     * session と passkey の設定を検証する
+     * session、passkey、translation の設定を検証する
      * 不正な値は読み込みを失敗させ、Koinには以前の設定を残す
      *
      * @param config 読み込んだ設定
      * @throws IllegalStateException 設定が不正な場合
      */
     private fun checkSession(config: MineAuthConfig) {
-        val problems = config.session.validate() + config.passkey.validate()
+        val problems = config.session.validate() + config.passkey.validate() + config.translation.validate()
         if (problems.isNotEmpty()) error(problems.joinToString("; "))
         checkPasskeyOrigin(config)
         if (!config.session.enabled) return
