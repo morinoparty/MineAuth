@@ -5,7 +5,7 @@ description: Request limits, failure backoff, and client address detection for t
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-MineAuth limits how often the token endpoint, passkey sign-in, in-game approval, and passkey registration can be used, and it stops evaluating credentials from a source that keeps failing. This slows down guessing of client secrets and registration codes. Separately, MineAuth caps how many Argon2 client secret verifications run at the same time, so that a burst of requests cannot exhaust the server's memory. See [Secret Hashing Capacity](#secret-hashing-capacity).
+MineAuth limits how often the token endpoint, passkey sign-in, and passkey registration can be used, and it stops evaluating credentials from a source that keeps failing. This slows down guessing of client secrets and registration codes. Separately, MineAuth caps how many Argon2 client secret verifications run at the same time, so that a burst of requests cannot exhaust the server's memory. See [Secret Hashing Capacity](#secret-hashing-capacity).
 
 ## config.json Example
 
@@ -39,7 +39,7 @@ The section is optional. A `config.json` without it uses the values shown above.
 | `trustedProxies` | string[] | See above | Addresses allowed to report the client address through `X-Forwarded-For`, as IP addresses or CIDR ranges. See [Client Address](#client-address) |
 | `tokenRequestsPerMinutePerIp` | number | `120` | Token requests per minute from one client address by public clients, counted after the client is identified |
 | `tokenRequestsPerMinutePerClient` | number | `600` | Token requests per minute by one confidential client, counted after it authenticates |
-| `loginAttemptsPerMinutePerIp` | number | `30` | Passkey sign-ins, in-game approval starts, and registration link or code checks per minute from one client address |
+| `loginAttemptsPerMinutePerIp` | number | `30` | Passkey sign-ins and registration link or code checks per minute from one client address |
 | `sessionActionsPerMinutePerIp` | number | `60` | Selections and removals of [remembered accounts](/docs/administrator/config/session) per minute from one client address |
 
 A value of `0` or less turns off that one limit.
@@ -54,7 +54,7 @@ A limit of N per minute allows a burst of up to N requests and then refills cont
 |-------|----------|--------|---------|
 | `tokenRequestsPerMinutePerIp` | `POST /oauth2/token` | Requests by public clients, per client address | After client authentication succeeds |
 | `tokenRequestsPerMinutePerClient` | `POST /oauth2/token` | Requests by one confidential client, from any address | After client authentication succeeds |
-| `loginAttemptsPerMinutePerIp` | `POST /oauth2/authorize` and `POST /passkey/enroll` | `passkey` and `approval_start` submissions on the authorization page, and `enroll_start` on the registration page, per client address | After the request has been validated, before the passkey is verified, the approval code is issued, or the registration link or code is checked |
+| `loginAttemptsPerMinutePerIp` | `POST /oauth2/authorize` and `POST /passkey/enroll` | `passkey` submissions on the authorization page, and `enroll_start` on the registration page, per client address | After the request has been validated, before the passkey is verified or the registration link or code is checked |
 | `sessionActionsPerMinutePerIp` | Account selections and removals at `POST /oauth2/authorize` | `select_account` and `forget_account` submissions, per client address | After the request has been validated and the same-origin check has passed, before the session cookie is looked up |
 
 Each token request that passes client authentication uses exactly one of the two token limits. A token request that fails client authentication, or that is rejected before it, for example because `grant_type` is missing, uses neither. Repeated authentication failures are stopped by the [client authentication backoff](#failure-backoff) instead.
@@ -71,7 +71,7 @@ Access tokens are valid for 300 seconds. A client that refreshes each user's tok
 - `tokenRequestsPerMinutePerClient` should be at least the number of users that a confidential client keeps signed in at the same time, divided by 5, plus room for logins and retries. The default of 600 covers about 3,000 active users per client.
 - `tokenRequestsPerMinutePerIp` should cover the users of public clients who share one address, such as players behind one NAT. The default of 120 covers about 600 active users per address.
 
-A sign-in with an invalid `client_id` or `redirect_uri` is not counted. Checking whether an in-game approval has been granted (`approval_complete`), which the authorization page repeats every few seconds, and finishing a passkey registration (`enroll_finish`) are not counted either. A submission from a page written for password sign-in is not counted, because MineAuth does not evaluate it.
+A sign-in with an invalid `client_id` or `redirect_uri` is not counted. Finishing a passkey registration (`enroll_finish`) is not counted either. A submission from a page written for password sign-in is not counted, because MineAuth does not evaluate it.
 
 The revocation and introspection endpoints have no request limit, because a resource server may legitimately introspect many times per second. They do use the client authentication backoff described below.
 
@@ -82,7 +82,7 @@ After a number of failures, MineAuth blocks further attempts for a period of tim
 | Counter | Applies to | Failures before blocking | Longest block | Forgotten after no failures for | Reset by success |
 |---------|------------|--------------------------|---------------|---------------------------------|------------------|
 | Client authentication, per client address | Token, revocation, and introspection endpoints | 10 | 5 minutes | 1 hour | No |
-| Login, per client address | Counts wrong registration links and codes. Blocks passkey sign-in, in-game approval starts, and registration link or code checks | 5 | 15 minutes | 30 minutes | No |
+| Login, per client address | Counts wrong registration links and codes. Blocks passkey sign-in and registration link or code checks | 5 | 15 minutes | 30 minutes | No |
 | Remembered account, per client address | Account selections and removals | 10 | 15 minutes | 30 minutes | No |
 
 These values are fixed and cannot be changed in `config.json`.
@@ -91,7 +91,7 @@ These values are fixed and cannot be changed in `config.json`.
 - A client authentication failure counts only when MineAuth actually checked the credentials: the presented `client_id` does not exist, or the secret was verified and did not match. A request without a secret, a public client at the revocation or introspection endpoint, a malformed `Authorization: Basic` header, and repeated parameters are rejected but not counted, because nothing was guessed. For example, a public client that calls the revocation endpoint at logout does not put its users' address into the backoff.
 - If the client registration cannot be read from the database, the request is answered with `500 server_error` and is not counted, because MineAuth could not tell whether the `client_id` exists. A database outage therefore does not block the addresses of clients that keep sending requests during it.
 - Client authentication failures at the three endpoints share one counter, so the revocation and introspection endpoints are not a way around the limit on the token endpoint.
-- The login backoff counts only registration links and codes that are wrong, expired, or already used, because the short code that `/ma register` shows for other devices could otherwise be guessed. A failed passkey sign-in and an in-game approval that is not granted are not counted, because a passkey signature and an approval bound to the browser cannot be guessed.
+- The login backoff counts only registration links and codes that are wrong, expired, or already used, because the short code that `/ma register` shows for other devices could otherwise be guessed. A failed passkey sign-in is not counted, because a passkey signature cannot be guessed.
 - A request refused because no [secret hashing capacity](#secret-hashing-capacity) was free is not a failure and is not counted.
 - A successful sign-in or registration does not reset the counter for the client address.
 - There is no limit per player name. Player names are public, so such a limit would let anyone lock a player out.
@@ -184,7 +184,7 @@ Content-Type: application/json
 }
 ```
 
-A passkey sign-in or an in-game approval start that is limited redirects to the validated `redirect_uri` with `error=temporarily_unavailable`, as described in [Error Responses](/docs/developer/oauth/error-responses#authorization-endpoint-errors). A registration link or code check that is limited responds with `429 Too Many Requests` and displays the registration page again with a message.
+A passkey sign-in that is limited redirects to the validated `redirect_uri` with `error=temporarily_unavailable`, as described in [Error Responses](/docs/developer/oauth/error-responses#authorization-endpoint-errors). A registration link or code check that is limited responds with `429 Too Many Requests` and displays the registration page again with a message.
 
 Limited requests do not log a warning, so a flood of requests does not become a flood of log lines. Each one records `mineauth.oauth.error_code` on its trace span. The HTTP access log also leaves out `429` responses. A limited sign-in is answered with a redirect, which appears in the access log like any other redirect.
 

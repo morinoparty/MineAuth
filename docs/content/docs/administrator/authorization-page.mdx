@@ -71,8 +71,6 @@ Besides the authorization request (`clientId`, `clientName`, `redirectUri`, `res
 | Field | Type | Description |
 |-------|------|-------------|
 | `passkeyOptions` | object | Options for `navigator.credentials.get()`, in the `PublicKeyCredentialRequestOptionsJSON` format: `challenge`, `rpId`, `timeout`, `userVerification`, and an empty `allowCredentials` |
-| `approvalAvailable` | boolean | `true` when in-game approval is enabled. Show the option only then |
-| `approval` | object | Present while an in-game approval is waiting: `code` to show, and `expiresAt` in epoch milliseconds |
 | `accounts` | array | Accounts remembered in this browser. Absent when [remembered accounts](/docs/administrator/config/session) are disabled or no account is remembered |
 | `accounts[].slot` | string | Identifier to send back as `account`. The data never contains a player UUID |
 | `accounts[].name` | string | Player name |
@@ -89,13 +87,11 @@ Besides the authorization request (`clientId`, `clientName`, `redirectUri`, `res
 
 ### Forms
 
-Every form must contain the hidden fields `client_id`, `redirect_uri`, `response_type`, `state`, `scope`, `code_challenge`, `code_challenge_method`, and, when they are present in the data, `nonce`, `prompt`, and `max_age`. MineAuth binds the passkey challenge, the in-game approval, and the CSRF token to these values, so send them back unchanged. The forms then add the following fields.
+Every form must contain the hidden fields `client_id`, `redirect_uri`, `response_type`, `state`, `scope`, `code_challenge`, `code_challenge_method`, and, when they are present in the data, `nonce`, `prompt`, and `max_age`. MineAuth binds the passkey challenge and the CSRF token to these values, so send them back unchanged. The forms then add the following fields.
 
 | Form | Additional fields |
 |------|-------------------|
 | Passkey sign-in | `mineauth_action=passkey`, `credential`, `remember=on` when the checkbox is checked, and `csrf_token` when `csrfToken` is present |
-| Start in-game approval | `mineauth_action=approval_start` |
-| Continue in-game approval | `mineauth_action=approval_complete`, `approval_code` set to `approval.code`, `remember=on` when the checkbox is checked, and `csrf_token` when `csrfToken` is present |
 | Select an account | `mineauth_action=select_account`, `account`, `csrf_token` |
 | Remove an account | `mineauth_action=forget_account`, `account`, `csrf_token` |
 
@@ -110,10 +106,6 @@ See [Authorization Page Forms](/docs/developer/oauth/authorization#authorization
 
 If the player cancels, the browser throws `NotAllowedError`. Show a message and let the player try again. The same options stay valid for about 10 minutes. When the page has become too old, MineAuth responds with the `passkey_failed` notice and a new challenge. Hide the passkey button and explain why when `window.PublicKeyCredential` does not exist.
 
-### In-game Approval
-
-When `approval` is present, show `approval.code` in a large font, the command `/ma approve <code>`, and the time left until `expiresAt`. Submit the "Continue" form when the player returns. The bundled page also submits it automatically every 5 seconds while the tab is visible, and stops when the code expires. Tell players to approve only codes shown on their own screen. See [In-game Approval](/docs/administrator/config/passkey#in-game-approval).
-
 ### Notices
 
 | `notice` | Meaning |
@@ -121,11 +113,9 @@ When `approval` is present, show `approval.code` in a large font, the command `/
 | `session_expired` | A remembered account has expired or was removed |
 | `account_removed` | A remembered account was removed from this browser |
 | `csrf_failed` | The form came from another site or the page is out of date. Ask the player to try again |
-| `reauth_required` | The selected account must sign in again with a passkey or in-game approval |
-| `password_disabled` | A password form was submitted. Passwords were removed, so tell the player to use a passkey or in-game approval and to register with `/ma register` |
+| `reauth_required` | The selected account must sign in again with a passkey |
+| `password_disabled` | A password form was submitted. Passwords were removed, so tell the player to use a passkey and to register one with `/ma register` |
 | `passkey_failed` | The passkey was not accepted, because it is not registered, has been removed, or the page is out of date |
-| `approval_pending` | The code has not been approved yet. `approval` is still present |
-| `approval_expired` | The code has expired or belongs to another browser. Ask the player to start again |
 | `unavailable` | A temporary server problem |
 
 ### Remembered Accounts
@@ -133,7 +123,7 @@ When `approval` is present, show `approval.code` in a large font, the command `/
 Follow these points when building the account chooser.
 
 - Use one form per action. HTML does not allow a form inside another form, so place the remove form next to the select form instead of inside it.
-- Do not submit `select_account` for an account with `reauthRequired`. Ask the player to sign in with a passkey or in-game approval instead.
+- Do not submit `select_account` for an account with `reauthRequired`. Ask the player to sign in with a passkey instead.
 - Show the sign-in options first when `notice` is `session_expired` or `reauth_required`.
 - Keep the client name and the requested permissions visible while the chooser is shown. Selecting an account is the player's consent.
 - Load head images with `referrerpolicy="no-referrer"`. MineAuth also sends `Referrer-Policy: same-origin` with the page.

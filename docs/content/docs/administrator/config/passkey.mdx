@@ -1,11 +1,11 @@
 ---
 title: Passkeys
-description: Passkey (WebAuthn) sign-in, in-game approval, and upgrading from player passwords
+description: Passkey (WebAuthn) sign-in and upgrading from player passwords
 ---
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-Players sign in on the authorization page with a passkey (WebAuthn) or by approving the sign-in in game. Player passwords no longer exist. See [Signing In](/docs/administrator/player-sign-in) for the steps that players follow.
+Players sign in on the authorization page with a passkey (WebAuthn). It is the only way to sign in. Player passwords no longer exist. See [Signing In](/docs/administrator/player-sign-in) for the steps that players follow.
 
 <Callout type="error" title="Upgrading from a version with player passwords">
   The upgrade deletes every player password and cannot be undone. Read [Upgrading from Player Passwords](#upgrading-from-player-passwords) before you install this version.
@@ -17,8 +17,7 @@ Players sign in on the authorization page with a passkey (WebAuthn) or by approv
 {
   "passkey": {
     "rpName": "MineAuth",
-    "maxPasskeysPerPlayer": 10,
-    "inGameApproval": true
+    "maxPasskeysPerPlayer": 10
   }
 }
 ```
@@ -31,11 +30,10 @@ The section is optional. A `config.json` without it uses the values shown above.
 |-----|------|---------|-------------|
 | `rpName` | string | `"MineAuth"` | Service name that the browser and the authenticator show when a passkey is created, from 1 to 64 characters |
 | `maxPasskeysPerPlayer` | number | `10` | Maximum number of passkeys one player can register, from 1 to 50 |
-| `inGameApproval` | boolean | `true` | Lets players sign in by running `/ma approve <code>` in game. See [In-game Approval](#in-game-approval) |
 
 A value outside its range makes the configuration fail to load. During `/mineauth reload`, the previous settings then stay active. Changes apply after `/mineauth reload`, so a server restart is not required.
 
-The `password` section of earlier versions is no longer read. An existing one is ignored and can be removed.
+The `password` section and the `passkey.inGameApproval` key of earlier versions are no longer read. Existing ones are ignored and can be removed.
 
 ## RP ID and Origin
 
@@ -65,40 +63,22 @@ Browsers allow WebAuthn only on a secure origin, and an RP ID cannot be an IP ad
 - https with a domain name, such as `https://api.example.com`, or
 - `localhost` or a `*.localhost` host, with http or https, for development.
 
-With any other `baseUrl`, such as `http://api.example.com` or `https://203.0.113.10`, players cannot create or use passkeys. MineAuth logs the following warning each time it loads `config.json`.
+With any other `baseUrl`, such as `http://api.example.com` or `https://203.0.113.10`, players cannot create or use passkeys, so nobody can sign in. MineAuth logs the following warning each time it loads `config.json`.
 
 ```
-Passkeys do not work with server.baseUrl (http://api.example.com): it must use https with a domain name, or localhost. Players can only sign in with in-game approval (/ma approve).
+Passkeys do not work with server.baseUrl (http://api.example.com): it must use https with a domain name, or localhost. No player can sign in.
 ```
-
-When `inGameApproval` is also `false`, the warning ends with `passkey.inGameApproval is false, so no player can sign in.` instead.
-
-## In-game Approval
-
-In-game approval is a fallback for devices that cannot use passkeys. On the authorization page, the player chooses to approve in game, and the page shows a code. The player runs `/ma approve <code>` on a Minecraft server that shares the database, checks the client name, and clicks **[Approve]**. The browser then continues the sign-in.
-
-- A player does not need a registered passkey to sign in this way.
-- The code is valid for 10 minutes and can be used once.
-- The approval can be used only by the browser that displayed the code, for the same authorization request. MineAuth binds it to an HttpOnly cookie (`__Host-mineauth_approval` on https, `mineauth_approval` on http) and to the request, so someone who only knows the code cannot take over the sign-in.
-- A player can enter at most 5 codes per minute. Both `/ma approve <code>` and its confirmation step count.
-
-<Callout type="warn" title="Phishing">
-  Approving a code lets the browser that displayed it sign in as the player. An attacker can open the authorization page, then persuade a player to run `/ma approve` with the attacker's code, for example by posing as staff or as a reward. MineAuth shows the client name and the warning "Never approve a code someone else gave you" before the player confirms, but it cannot tell who started the sign-in. Tell players to approve only codes shown on their own screen. If players do not need this fallback, set `inGameApproval` to `false`.
-</Callout>
-
-When `inGameApproval` is `false`, the authorization page does not offer the option, and `/ma approve` replies that in-game approval is disabled.
 
 ## Rate Limits
 
-Passkey sign-in, in-game approval, and registration use the login limits described in [Rate Limiting](/docs/administrator/config/rate-limit).
+Passkey sign-in and registration use the login limits described in [Rate Limiting](/docs/administrator/config/rate-limit).
 
 | Action | Limit |
 |--------|-------|
-| Passkey sign-in, starting an in-game approval, and checking a registration link or code | `rateLimit.loginAttemptsPerMinutePerIp` per client address |
+| Passkey sign-in and checking a registration link or code | `rateLimit.loginAttemptsPerMinutePerIp` per client address |
 | Wrong or expired registration link or code | Counted by the login backoff per client address |
-| `/ma approve` and its confirmation | 5 codes per minute per player |
 
-Checking whether a code has been approved, which the page repeats every few seconds, and finishing a registration are not counted. A failed passkey sign-in is not counted as a failure, because a passkey cannot be guessed. However, once an address has used 5 wrong registration links or codes, each further failure makes the login backoff block passkey sign-in and in-game approval from that address as well.
+Finishing a registration is not counted. A failed passkey sign-in is not counted as a failure, because a passkey cannot be guessed. However, once an address has used 5 wrong registration links or codes, each further failure makes the login backoff block passkey sign-in from that address as well.
 
 ## Database
 
@@ -107,9 +87,10 @@ Passkeys are stored in the following tables, which MineAuth creates automaticall
 - `passkey_users`
 - `passkey_credentials`
 - `passkey_enrollment_tokens`
-- `login_approvals`
 
-With MySQL, every server that uses the same database shares passkeys, registration links, and in-game approvals. Expired registration links and approvals are deleted by the periodic cleanup. See [Database](/docs/contributer/record/db) for the columns.
+With MySQL, every server that uses the same database shares passkeys and registration links. Expired registration links are deleted by the periodic cleanup. See [Database](/docs/contributer/record/db) for the columns.
+
+The `login_approvals` table of earlier versions, which held short-lived codes for approving a sign-in in game, is no longer used. MineAuth drops it at startup.
 
 Removing a passkey with `/ma passkey remove` or `/ma passkey reset` also removes the player from every browser that remembers the player. See [Remembered Accounts](/docs/administrator/config/session#removing-passkeys).
 
@@ -122,9 +103,9 @@ This version removes player passwords. Plan the upgrade as follows.
 </Callout>
 
 1. **Upgrade every server that shares the database at the same time.** A server that still runs an earlier version reads `user_auth_data`, which no longer exists after the first upgraded server starts, so password sign-in fails there.
-2. **Check `server.baseUrl`.** It must use https with a domain name, as described in [https Requirement](#https-requirement). Otherwise players can only use in-game approval.
+2. **Check `server.baseUrl`.** It must use https with a domain name, as described in [https Requirement](#https-requirement). Otherwise no player can sign in.
 3. **Rebuild custom authorization pages.** A `plugins/MineAuth/web/authorize.html` built for an earlier version is ignored with a warning, and the bundled page is used instead. Rebuild it from the current template. See [Customizing the Authorization Page](/docs/administrator/authorization-page#requirements-for-the-custom-page).
-4. **Tell players to register again.** Every player must create a passkey with `/ma register`, or sign in with `/ma approve`. See [Signing In](/docs/administrator/player-sign-in).
+4. **Tell players to register again.** Every player must create a passkey with `/ma register` before signing in. See [Signing In](/docs/administrator/player-sign-in).
 
 The `/ma change` command is removed. The `password` section of `config.json`, including the pepper, is ignored. OAuth clients and issued tokens are not affected by the upgrade.
 

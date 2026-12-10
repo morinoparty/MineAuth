@@ -4,7 +4,7 @@ description: Supported languages and how the language of in-game messages is cho
 icon: Languages
 ---
 
-MineAuth's in-game messages, such as command responses, approval prompts, and dialogs, are translated into Japanese and English. This page explains how the language is chosen and what server administrators should know.
+MineAuth's in-game messages, such as command responses and dialogs, are translated into Japanese and English. This page explains how the language is chosen and what server administrators should know.
 
 ## Supported Languages
 
@@ -41,7 +41,7 @@ The translations are bundled in the MineAuth JAR (`translate/ja_JP.properties` a
 
 ```properties
 # plugins/MineAuth/translate/ja_JP.properties
-mineauth.command.approve.disabled=<red>このサーバーではゲーム内承認を使えません。</red>
+mineauth.common.player_only=<red>このコマンドはゲーム内で実行してください。</red>
 ```
 
 - Keys you do not write keep the bundled text, so messages added by later versions still appear after an update.

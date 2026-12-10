@@ -15,10 +15,6 @@ data class PasskeyConfig(
 
     // 1人のプレイヤーが登録できるpasskeyの上限
     val maxPasskeysPerPlayer: Int = 10,
-
-    // passkeyを使えない端末向けに、ゲーム内の /ma approve <code> でログインを承認できるようにする
-    // 第三者に表示されたコードを入力させるフィッシングに使われうるので、不要なら無効にする
-    val inGameApproval: Boolean = true,
 ) {
     companion object {
         // 設定として受け付ける範囲

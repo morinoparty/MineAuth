@@ -6,7 +6,7 @@ import party.morino.mineauth.core.web.components.auth.ClientData
 /**
  * 認可エンドポイントが使う、クライアントの照会
  *
- * プレイヤーの認証はpasskey（PasskeyService）とゲーム内の承認で行い、パスワードは扱わない
+ * プレイヤーの認証はpasskey（PasskeyService）で行い、パスワードは扱わない
  */
 object OAuthService : KoinComponent {
     /**

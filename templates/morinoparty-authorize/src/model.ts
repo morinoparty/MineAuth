@@ -40,18 +40,6 @@ export interface AuthorizeModel {
   rememberDefault?: boolean | null;
   /** navigator.credentials.get() に渡すオプション（PublicKeyCredentialRequestOptionsJSON） */
   passkeyOptions?: PublicKeyCredentialRequestOptionsJSON | null;
-  /** ゲーム内で承認するログインを使える場合 true */
-  approvalAvailable?: boolean | null;
-  /** ゲーム内で承認を待っているログインのコード（approval_start の後だけ存在する） */
-  approval?: ApprovalView | null;
-}
-
-/** ゲーム内で承認を待っているログインのコード。Kotlin 側の ApprovalView と同じ形 */
-export interface ApprovalView {
-  /** ゲーム内で入力するコード（XXXX-XXXX の区切り付き） */
-  code: string;
-  /** 有効期限（エポックミリ秒） */
-  expiresAt: number;
 }
 
 /**
@@ -91,7 +79,7 @@ export interface RememberedAccount {
   name: string;
   /** 頭の画像の URL。avatarMode が none の場合は無い */
   pictureUrl?: string | null;
-  /** passkey かゲーム内承認でログインし直す必要がある場合 true（prompt=login や max_age の超過など） */
+  /** passkey でログインし直す必要がある場合 true（prompt=login や max_age の超過など） */
   reauthRequired: boolean;
   /** login_hint や直前の利用で、最初に選ばれているアカウント */
   preselected?: boolean | null;
@@ -105,8 +93,6 @@ export type AuthorizeNotice =
   | "reauth_required"
   | "password_disabled"
   | "passkey_failed"
-  | "approval_pending"
-  | "approval_expired"
   | "unavailable";
 
 /** サーバーが登録画面に表示させるお知らせの種類（Kotlin 側の EnrollNotice） */
@@ -143,7 +129,6 @@ const devSample: AuthorizeModel = {
   rememberAvailable: true,
   rememberDefault: true,
   passkeyOptions: { challenge: "c2FtcGxlLWNoYWxsZW5nZQ", rpId: "localhost", timeout: 300000, userVerification: "preferred", allowCredentials: [] },
-  approvalAvailable: true,
 };
 
 /** vite dev で登録画面を確認するためのサンプル値（URL に ?enroll を付けると使う） */

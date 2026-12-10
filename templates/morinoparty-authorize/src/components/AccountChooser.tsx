@@ -10,7 +10,7 @@ interface AccountChooserProps {
   model: AuthorizeModel;
   accounts: RememberedAccount[];
   messages: Messages;
-  /** ログインし直しが必要なアカウントを選んだとき、passkey・ゲーム内承認のログインフォームへ切り替える */
+  /** ログインし直しが必要なアカウントを選んだとき、passkey のログインフォームへ切り替える */
   onReauth: () => void;
   /** 「別のアカウントを使う」でログインフォームへ切り替える */
   onUseAnotherAccount: () => void;

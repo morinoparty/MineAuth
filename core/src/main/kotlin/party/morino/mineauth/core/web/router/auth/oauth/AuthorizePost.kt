@@ -16,12 +16,6 @@ sealed interface AuthorizePost {
     // passkeyでのログイン
     data object PasskeyLogin : AuthorizePost
 
-    // ゲーム内で承認するログインを始める
-    data object ApprovalStart : AuthorizePost
-
-    // ゲーム内で承認されたログインを使う
-    data object ApprovalComplete : AuthorizePost
-
     // 記憶したアカウントを選んで認可する
     data object SelectAccount : AuthorizePost
 
@@ -54,13 +48,8 @@ sealed interface AuthorizePost {
         // passkeyの PublicKeyCredential.toJSON() の値
         const val CREDENTIAL_FIELD = "credential"
 
-        // ゲーム内承認のコード（画面に表示したものを送り返す）
-        const val APPROVAL_CODE_FIELD = "approval_code"
-
         private const val ACTION_PASSWORD = "password"
         private const val ACTION_PASSKEY = "passkey"
-        private const val ACTION_APPROVAL_START = "approval_start"
-        private const val ACTION_APPROVAL_COMPLETE = "approval_complete"
         private const val ACTION_SELECT_ACCOUNT = "select_account"
         private const val ACTION_FORGET_ACCOUNT = "forget_account"
 
@@ -85,8 +74,6 @@ sealed interface AuthorizePost {
                 null -> if (ACCOUNT_FIELD in params) Invalid("The $ACCOUNT_FIELD parameter requires $ACTION_FIELD") else AuthorizationRequest
                 ACTION_PASSWORD -> PasswordLogin
                 ACTION_PASSKEY -> PasskeyLogin
-                ACTION_APPROVAL_START -> ApprovalStart
-                ACTION_APPROVAL_COMPLETE -> ApprovalComplete
                 ACTION_SELECT_ACCOUNT -> SelectAccount
                 ACTION_FORGET_ACCOUNT -> ForgetAccount
                 else -> Invalid("Unsupported $ACTION_FIELD")

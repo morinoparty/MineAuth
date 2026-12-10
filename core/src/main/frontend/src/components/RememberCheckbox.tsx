@@ -9,8 +9,8 @@ interface RememberCheckboxProps {
 
 /**
  * 「このブラウザでログインしたままにする」のチェックボックス。
- * passkey とゲーム内承認の 2 つのフォームで同じ値を送るため、ここでは name を持たせず、
- * 各フォームが hidden の remember=on を付ける
+ * ログインのフォームの外に置くので、ここでは name を持たせず、
+ * フォームが hidden の remember=on を付ける
  */
 export const RememberCheckbox = ({ checked, onChange, messages }: RememberCheckboxProps) => (
   <label className={css({ display: "flex", alignItems: "flex-start", gap: "3", cursor: "pointer" })}>

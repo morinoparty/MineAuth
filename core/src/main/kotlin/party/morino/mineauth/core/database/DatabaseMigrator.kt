@@ -32,12 +32,16 @@ object DatabaseMigrator {
         BrowserSessionAccounts,
         PasskeyUsers,
         PasskeyCredentials,
-        PasskeyEnrollmentTokens,
-        LoginApprovals
+        PasskeyEnrollmentTokens
     )
 
-    // パスワードを廃止して不要になった、プレイヤーのパスワードハッシュのテーブル
-    private const val LEGACY_USER_AUTH_DATA_TABLE = "user_auth_data"
+    // 機能の廃止で不要になったテーブル
+    private val legacyTables = listOf(
+        // プレイヤーのパスワードハッシュ
+        "user_auth_data",
+        // ゲーム内で承認するログインのコード
+        "login_approvals"
+    )
 
     /**
      * スキーマを最新の状態にする
@@ -47,7 +51,7 @@ object DatabaseMigrator {
      * 3. 既存の revoked_tokens に revoked_at_ms カラムを追加する
      * 4. oauth_clients.redirect_uri の値を oauth_client_redirect_uris にコピーする
      * 5. テーブル定義から消えたカラム（oauth_clients.redirect_uri）を削除する
-     * 6. パスワードの廃止で不要になった user_auth_data を削除する
+     * 6. 機能の廃止で不要になったテーブル（user_auth_data、login_approvals）を削除する
      *
      * コピーと削除を別トランザクションに分けているのは、
      * MySQLのDDLが暗黙的にコミットされるため、コピーの完了を確定させてから削除したいからである
@@ -73,28 +77,29 @@ object DatabaseMigrator {
             executed += transaction { dropUnmappedColumns() }
         }
 
-        // プレイヤーのパスワードは廃止したので、ハッシュを残さないよう削除する
+        // 廃止した機能のデータ（パスワードハッシュなど）を残さないよう削除する
         // MySQLのDDLは暗黙的にコミットされるため、他の処理とは別のトランザクションで実行する
         // IF EXISTS なので、複数サーバーが同時に起動しても、2回目以降の起動でも失敗しない
-        executed += dropLegacyUserAuthData()
+        executed += legacyTables.flatMap(::dropTableIfExists)
 
         return executed
     }
 
     /**
-     * プレイヤーのパスワードハッシュのテーブルを削除する
+     * 不要になったテーブルを削除する
      *
+     * @param tableName 削除するテーブル名
      * @return 実行したDDL（テーブルが無かった場合は空）
      */
-    private fun dropLegacyUserAuthData(): List<String> {
+    private fun dropTableIfExists(tableName: String): List<String> {
         val exists = transaction {
             currentDialectMetadata.resetCaches()
             currentDialectMetadata.allTablesNames().any {
-                it.substringAfterLast('.').equals(LEGACY_USER_AUTH_DATA_TABLE, ignoreCase = true)
+                it.substringAfterLast('.').equals(tableName, ignoreCase = true)
             }
         }
         if (!exists) return emptyList()
-        val statement = "DROP TABLE IF EXISTS $LEGACY_USER_AUTH_DATA_TABLE"
+        val statement = "DROP TABLE IF EXISTS $tableName"
         transaction { exec(statement) }
         return listOf(statement)
     }

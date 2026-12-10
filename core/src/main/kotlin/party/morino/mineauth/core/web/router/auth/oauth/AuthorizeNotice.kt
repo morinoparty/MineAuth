@@ -16,7 +16,7 @@ enum class AuthorizeNotice(val value: String) {
     // 画面を開き直す必要がある（別のサイトからの送信や、画面を開いてから状態が変わった場合）
     CSRF_FAILED("csrf_failed"),
 
-    // prompt=login や max_age のため、passkeyなどでのログインし直しが必要
+    // prompt=login や max_age のため、passkeyでのログインし直しが必要
     REAUTH_REQUIRED("reauth_required"),
 
     // パスワードでのログインは廃止した（以前の認可画面からの送信）
@@ -24,12 +24,6 @@ enum class AuthorizeNotice(val value: String) {
 
     // passkeyでのログインに失敗した（登録されていない、検証に失敗した、時間が経ちすぎた）
     PASSKEY_FAILED("passkey_failed"),
-
-    // ゲーム内でまだ承認されていない
-    APPROVAL_PENDING("approval_pending"),
-
-    // ゲーム内承認のコードが無効、期限切れ、または別のブラウザのもの
-    APPROVAL_EXPIRED("approval_expired"),
 
     // サーバーの障害で処理できなかった
     UNAVAILABLE("unavailable"),

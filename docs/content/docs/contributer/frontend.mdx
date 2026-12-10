@@ -32,7 +32,7 @@ Optional fields such as `nonce` are omitted from the JSON when they do not apply
 | `AccountChooser` | One `select_account` form and one `forget_account` form per remembered account. An account with `reauthRequired` switches to the sign-in options instead of submitting |
 | `NoticeBanner` | Message for the `notice` field of the model |
 
-The sign-in options call `navigator.credentials.get()` with `passkeyOptions` and submit `mineauth_action=passkey`, or start and continue an in-game approval with `approval_start` and `approval_complete`. The registration page calls `navigator.credentials.create()` with `creationOptions` and submits `enroll_start` and `enroll_finish`. Both submit a hidden form with `form.submit()`, never `fetch`, so that the browser follows the redirect. See [Customizing the Authorization Page](/docs/administrator/authorization-page#authorization-page-data) for the model fields and the form protocol.
+The sign-in options call `navigator.credentials.get()` with `passkeyOptions` and submit `mineauth_action=passkey`. The registration page calls `navigator.credentials.create()` with `creationOptions` and submits `enroll_start` and `enroll_finish`. Both submit a hidden form with `form.submit()`, never `fetch`, so that the browser follows the redirect. See [Customizing the Authorization Page](/docs/administrator/authorization-page#authorization-page-data) for the model fields and the form protocol.
 
 The page shows the account chooser when `accounts` is not empty, unless `notice` is `session_expired` or `reauth_required`. In that case it shows the sign-in options.
 

@@ -29,15 +29,15 @@ class TranslationsTest {
         (this as? TextComponent)?.content().orEmpty() + children().joinToString("") { it.displayedText() }
 
     private fun text(locale: Locale, vararg args: net.kyori.adventure.text.ComponentLike): String =
-        Translations.render(locale, "mineauth.command.approve.confirm.success", *args).displayedText()
+        Translations.render(locale, "mineauth.command.oauth_client.delete.success", *args).displayedText()
 
     @Test
     @DisplayName("Japanese is used for ja_JP and unsupported locales fall back to en_US")
     fun localeFallback() {
-        val client = Argument.string("client", "App")
+        val client = Argument.string("name", "App")
         assertEquals(text(Locale.US, client), text(Locale.FRANCE, client))
         assertEquals(
-            "承認しました。ブラウザに戻って App へのサインインを続けてください。",
+            "クライアント「App」を削除しました",
             text(Locale.JAPAN, client)
         )
     }
@@ -45,22 +45,22 @@ class TranslationsTest {
     @Test
     @DisplayName("Override files replace only their keys, and a configured new language falls back to en_US")
     fun overridesAndConfiguredDefault(@TempDir directory: File) {
-        directory.resolve("ja_JP.properties").writeText("mineauth.command.approve.disabled=上書き\n")
-        directory.resolve("fr_FR.properties").writeText("mineauth.command.approve.disabled=Désactivé\n")
+        directory.resolve("ja_JP.properties").writeText("mineauth.common.player_only=上書き\n")
+        directory.resolve("fr_FR.properties").writeText("mineauth.common.player_only=Joueurs uniquement\n")
         val custom = TranslationManagerImpl(directory, { "fr_FR" })
         // setUp で登録した同梱のみのストアと区別するため、先に外してから読み込む
         manager.unload()
         custom.load()
         try {
-            fun disabled(locale: Locale) = Translations.render(locale, "mineauth.command.approve.disabled").displayedText()
-            assertEquals("上書き", disabled(Locale.JAPAN))
+            fun playerOnly(locale: Locale) = Translations.render(locale, "mineauth.common.player_only").displayedText()
+            assertEquals("上書き", playerOnly(Locale.JAPAN))
             // 上書きしていないキーは同梱の翻訳のまま
-            assertEquals("承認しました。ブラウザに戻って App へのサインインを続けてください。", text(Locale.JAPAN, Argument.string("client", "App")))
+            assertEquals("クライアント「App」を削除しました", text(Locale.JAPAN, Argument.string("name", "App")))
             // 設定した既定の言語が、翻訳の無い言語にも使われる
             assertEquals(Locale.FRANCE, custom.defaultLocale)
-            assertEquals("Désactivé", disabled(Locale.GERMANY))
+            assertEquals("Joueurs uniquement", playerOnly(Locale.GERMANY))
             // 同梱していない言語の訳していないキーは英語で補う
-            assertEquals(text(Locale.US, Argument.string("client", "App")), text(Locale.FRANCE, Argument.string("client", "App")))
+            assertEquals(text(Locale.US, Argument.string("name", "App")), text(Locale.FRANCE, Argument.string("name", "App")))
         } finally {
             custom.unload()
         }
@@ -69,9 +69,9 @@ class TranslationsTest {
     @Test
     @DisplayName("String arguments are inserted as plain text, not parsed as MiniMessage")
     fun stringArgumentIsNotParsed() {
-        val rendered = text(Locale.US, Argument.string("client", "<red>Evil</red>"))
+        val rendered = text(Locale.US, Argument.string("name", "<red>Evil</red>"))
         assertEquals(
-            "Approved. Return to the browser and continue signing in to <red>Evil</red>.",
+            "Deleted client \"<red>Evil</red>\"",
             rendered
         )
     }

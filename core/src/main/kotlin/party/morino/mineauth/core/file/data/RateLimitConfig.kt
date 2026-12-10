@@ -35,7 +35,7 @@ data class RateLimitConfig(
     // アクセストークンの有効期限は300秒なので、同時に利用する利用者数の1/5程度が目安になる
     val tokenRequestsPerMinutePerClient: Int = 600,
 
-    // passkeyでのログイン・ゲーム内承認・passkeyの登録の1分あたりの試行回数（クライアントIPごと）
+    // passkeyでのログイン・passkeyの登録の1分あたりの試行回数（クライアントIPごと）
     val loginAttemptsPerMinutePerIp: Int = 30,
 
     // 記憶したアカウントの選択・削除の1分あたりの回数（クライアントIPごと）

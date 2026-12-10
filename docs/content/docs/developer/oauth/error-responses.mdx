@@ -228,7 +228,7 @@ A form submission from the authorization page must not combine actions. The foll
 ?error=invalid_request&error_description=Credentials+must+not+be+sent+with+mineauth_action&state=...
 ```
 
-A failed same-origin or CSRF check on `approval_start`, `approval_complete`, `select_account`, or `forget_account` is not reported to the client. MineAuth responds with `403 Forbidden` and displays the authorization page again, so the player can retry. A failed passkey sign-in, an in-game approval that has not been granted, and a form from a page written for password sign-in are not reported to the client either. The page is displayed again with a notice. See [Authorization Page Forms](./authorization#authorization-page-forms).
+A failed same-origin or CSRF check on `select_account` or `forget_account` is not reported to the client. MineAuth responds with `403 Forbidden` and displays the authorization page again, so the player can retry. A failed passkey sign-in and a form from a page written for password sign-in are not reported to the client either. The page is displayed again with a notice. See [Authorization Page Forms](./authorization#authorization-page-forms).
 
 ## References
 
