@@ -15,9 +15,12 @@ import party.morino.fukurou.server.paper.Paper
  * MineAuth を入れた Paper サーバー（fukurou の拡張 1 つ = サーバー 1 台）
  *
  * テスト対象の shadowJar（-Dfukurou.plugin.mineauth）と、plugin.yml でハード依存にしている LuckPerms を入れて起動する。
- * HTTP とコンソールだけで確かめられるので、プレイヤー（クライアント）は参加させない。
+ * ダイアログの操作とオンラインのプレイヤーの情報を確かめるため、プレイヤー（クライアント）を 1 人参加させる。
  */
 class MineAuthServer : GameServerExtension() {
+    /** MineAuth のコマンドを実行するプレイヤー */
+    val alice by player("Alice", op = true)
+
     /**
      * サーバーの種類
      * CI は -Pfukurou.minecraftVersion を渡し、手元では paper-api と同じバージョンを使う
@@ -40,7 +43,7 @@ class MineAuthServer : GameServerExtension() {
         }
         // 起動前にサーバーディレクトリへ書かれるので、MineAuth は初回起動からこの config.json を読む
         file("plugins/MineAuth/config.json", configJson(port(HTTP_PORT)))
-        // プレイヤーがいないのでワールドのリセットは要らない
+        // ワールドもインベントリも使わないので、テストの間のリセットは要らない
         isolation = Isolation.None
     }
 

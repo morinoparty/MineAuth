@@ -12,19 +12,22 @@ The unit tests cover the logic of MineAuth. The game tests cover only what needs
 - Paper downloads the `libraries` listed in `plugin.yml`, and MineAuth is enabled with them. fukurou checks the server log and fails the run when a plugin is not enabled.
 - The relocated Ktor and Jetty server answers on a real server. `/.well-known/openid-configuration` returns an `issuer` equal to `server.baseUrl`, and `/.well-known/jwks.json` publishes a key.
 - `/mineauth reload` run from the console (RCON) restarts the HTTP server, and the endpoints answer again with the same key. The command runs asynchronously and its messages are not part of the RCON reply, so the test waits for Ktor's `Responding at` line in the server log and checks that the restart-failure error was not logged.
+- A service token works from end to end. A real client fills in the `/mineauth service create` dialog, the console issues a token, and `GET /api/v1/plugins/mineauth/players/{player}` returns `401` without the token and the activity of the online player with it.
 
 | File | Role |
 |------|------|
-| `MineAuthServer.kt` | The fukurou `GameServerExtension`. It starts one Paper server with the MineAuth shadow JAR and LuckPerms (a hard dependency). `port("api")` picks a free HTTP port, and `file` writes a `plugins/MineAuth/config.json` with that port and `baseUrl` `http://127.0.0.1:<port>` before the server starts. No player joins. |
-| `MineAuthGameTest.kt` | The tests. They call the HTTP server with `server.http("api")` and retry with `eventually` while it starts. |
+| `MineAuthServer.kt` | The fukurou `GameServerExtension`. It starts one Paper server with the MineAuth shadow JAR and LuckPerms (a hard dependency). `port("api")` picks a free HTTP port, and `file` writes a `plugins/MineAuth/config.json` with that port and `baseUrl` `http://127.0.0.1:<port>` before the server starts. One real client, `Alice`, joins. |
+| `MineAuthGameTest.kt` | The tests of startup and reload. They call the HTTP server with `server.http("api")` and retry with `eventually` while it starts. |
+| `ServiceTokenGameTest.kt` | The service token test. |
+| `CommandFeedback.kt` | Runs a console command inside the server (`server.run`) and reads the copy text of the reply. The full token exists only in that click event, so it never reaches RCON or a log. |
 
-A player-driven login is not tested. Creating an OAuth client (`/mineauth client create`) opens a dialog, and fukurou can only send keyboard input, so the authorization code flow cannot be completed from chat commands.
+The OAuth authorization code flow is not tested here, because players sign in with a passkey in a browser.
 
 ## Gradle Setup
 
 | Item | Description |
 |------|-------------|
-| `gameTest` source set | `core/src/gameTest/kotlin` and `core/src/gameTest/resources`. It does not depend on the main classes; the tests talk to the server over HTTP and RCON. |
+| `gameTest` source set | `core/src/gameTest/kotlin` and `core/src/gameTest/resources`. It depends on `paper-api` but not on the main classes; the tests talk to the server over HTTP, RCON and `server.run`. |
 | `:core:gameTest` task | Builds `shadowJar` and passes its path as `-Dfukurou.plugin.mineauth`. Every Gradle property that starts with `fukurou.` is passed to the test JVM as a system property. |
 | `junit-platform.properties` | The settings fukurou requires (class order, no parallel execution, a 15-minute timeout per test). |
 
@@ -47,7 +50,15 @@ The `upload-s3` job then builds the fukurou viewer from that artifact with `mori
 
 ## Running Locally
 
-fukurou requires Linux on x86_64. These tests use no client, so Xvfb, xdotool and xmodmap are not needed. pnpm is required, because the build includes the authorization page.
+fukurou requires Linux on x86_64. The client needs Xvfb, xdotool and xmodmap on `PATH`. On Debian or Ubuntu, install the packages with:
+
+```bash
+sudo apt-get install --no-install-recommends -y \
+  xvfb xdotool x11-xserver-utils libgl1 libgl1-mesa-dri libglx-mesa0 libegl1 libopenal1 \
+  libvulkan1 mesa-vulkan-drivers libxrandr2 libxinerama1 libxcursor1 libxi6
+```
+
+Then run the tests. pnpm is also required, because the build includes the authorization page.
 
 ```bash
 ./gradlew :core:gameTest -Pfukurou.acceptEula=true
@@ -57,6 +68,7 @@ fukurou requires Linux on x86_64. These tests use no client, so Xvfb, xdotool an
 |----------|-------------|
 | `fukurou.acceptEula` | Must be `true`. Setting it means that you accept the Minecraft EULA. |
 | `fukurou.minecraftVersion` | The Minecraft version of the server. The default is `DEFAULT_MINECRAFT_VERSION` in `MineAuthServer.kt`, which is kept equal to the `paper-api` version in `gradle/libs.versions.toml`. |
+| `fukurou.missingHost` | `skip` skips the tests instead of failing when Xvfb, xdotool or xmodmap is missing. Use it to check that the game tests compile on a machine without these packages. |
 | `fukurou.keepWork` | `true` keeps the server directory after the run for debugging. |
 
 By default, fukurou keeps its caches in `core/.fukurou-work/` and writes the results to `core/fukurou-out/`. Both directories are ignored by Git.
@@ -67,6 +79,6 @@ fukurou records the URL and the first 4096 characters of the request and respons
 
 ## Adding Game Tests
 
-Each run starts a real server, which takes minutes. Add a game test only when the behavior cannot be checked by a unit test, for example when it depends on how Paper loads the plugin. Prefer adding an assertion to an existing test over adding a new test, and do not add players unless the test needs a client.
+Each run starts a real server, which takes minutes. Add a game test only when the behavior cannot be checked by a unit test, for example when it depends on how Paper loads the plugin. Prefer adding an assertion to an existing test over adding a new test, and do not add more players than the test needs.
 
 When `paper-api` is updated to a new Minecraft version, update `DEFAULT_MINECRAFT_VERSION` and the LuckPerms build in `MineAuthServer.kt` and `MINECRAFT_VERSION` of the `game-test` job in `preview.yml` together.

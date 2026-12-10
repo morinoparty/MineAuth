@@ -96,7 +96,9 @@ dependencies {
     // fukurou は JUnit 6 の suspend テストに必要な kotlin-reflect と kotlinx-coroutines も持ち込む
     "gameTestImplementation"(libs.fukurou)
     "gameTestImplementation"(libs.bundles.junit.jupiter)
-    // OIDC Discovery と JWK Set のレスポンスを読む
+    // server.run のブロックから Bukkit の API を呼ぶ（テストの実行時にも必要）
+    "gameTestImplementation"(libs.paper.api)
+    // MineAuth の HTTP レスポンスを読む
     "gameTestImplementation"(libs.kotlinx.serialization.json)
 }
 

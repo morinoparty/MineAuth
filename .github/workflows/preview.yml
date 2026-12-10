@@ -167,7 +167,7 @@ jobs:
     # master への push はキャッシュを書き込むためだけに走らせるので、ゲームテストは PR と手動実行で走らせる
     if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-24.04
-    # Gradle のビルド（認可画面のフロントエンドを含む）と、サーバー 1 台・プレイヤー無しのテスト
+    # Gradle のビルド（認可画面のフロントエンドを含む）と、サーバー 1 台・プレイヤー 1 人のテスト
     timeout-minutes: 30
     # PR のコードを実行するジョブなので、テスト結果の check を作る以外の権限は渡さない
     permissions:
