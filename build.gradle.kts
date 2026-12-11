@@ -26,7 +26,8 @@ allprojects {
     apply(plugin = "org.jetbrains.kotlin.jvm")
 
     repositories {
-        mavenCentral()
+        // fukurou は JitPack にしかなく、Maven Central に問い合わせると CI で 429 (Too Many Requests) になることがある
+        mavenCentral { content { excludeModule("com.github.morinoparty", "fukurou") } }
         maven("https://repo.papermc.io/repository/maven-public/")
         maven("https://oss.sonatype.org/content/groups/public/")
         maven("https://oss.sonatype.org/content/repositories/snapshots/")
