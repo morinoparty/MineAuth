@@ -209,7 +209,7 @@ jobs:
           cache-read-only: true
 
       # Xvfb・xdotool・xmodmap を入れ、FUKUROU_WORK_DIR を設定して Paper の JAR などのキャッシュを復元する
-      - uses: morinoparty/fukurou/setup@d96a7c40ad5b23eb3d7349eaeab6f5f0d661ca65 # v3.0.0-rc.1
+      - uses: morinoparty/fukurou/setup@43a2496807348ed80c683043b0ab30cf3a28eb5a # v3.0.0-rc.2
         with:
           minecraft-version: ${{ env.MINECRAFT_VERSION }}
 
@@ -339,7 +339,7 @@ jobs:
       # fukurou-paper-* の成果物から 1 枚のビューアーを作る。ほかのレポートと同じ S3 の場所へ下のステップで上げるので、ここでは公開しない
       - name: Build fukurou viewer
         continue-on-error: true
-        uses: morinoparty/fukurou/ui@d96a7c40ad5b23eb3d7349eaeab6f5f0d661ca65 # v3.0.0-rc.1
+        uses: morinoparty/fukurou/ui@43a2496807348ed80c683043b0ab30cf3a28eb5a # v3.0.0-rc.2
         with:
           title: ${{ env.PROJECT_NAME }} in-game tests
           output-dir: ${{ github.workspace }}/upload/fukurou

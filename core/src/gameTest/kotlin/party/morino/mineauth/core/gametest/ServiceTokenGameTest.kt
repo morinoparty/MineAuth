@@ -49,16 +49,12 @@ class ServiceTokenGameTest {
      * @param player ダイアログを操作するプレイヤー
      */
     private suspend fun createServiceAccount(player: Player) = step("create a service account in the dialog") {
-        // Isolation.None では player(op = true) が適用されないので、ここで op にする
-        player.op()
         player.sendCommand("mineauth service create")
         // ダイアログが開いたことはサーバーからもクライアントのログからも分からないので、表示を待つ
         pause(3.seconds)
         player.screenshot("service-create-dialog")
         // 入力欄と作成ボタンの位置。fukurou のウィンドウは常に 1280x720 なので、ダイアログの配置は変わらない
         player.click(640, 262)
-        // クライアントは入力をフレームごとに処理するので、入力欄が選ばれる前に打った文字は失われる
-        pause(1.seconds)
         player.typeText(SERVICE_NAME)
         player.click(482, 688)
         // 打った文字が欠けていれば、トークンの発行ではなくここで失敗させる
