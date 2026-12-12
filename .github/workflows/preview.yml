@@ -379,10 +379,22 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.MORINOPARTY_CI_AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.MORINOPARTY_CI_AWS_SECRET_ACCESS_KEY }}
     steps:
-      - name: Download artifacts
+      # 成果物は名前を指定して決まったディレクトリへ落とす。名前を省いてすべてを落とすと、
+      # 成果物が 1 つしかないとき（Docs をスキップし、ゲームテストの成果物も無いとき）に
+      # サブディレクトリを作らず ./artifacts の直下へ展開してしまい、JAR などが見つからなくなる。
+      # fukurou の成果物はビューアーを作るステップが自分で落とす
+      - name: Download Gradle artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: ./artifacts
+          name: gradle-artifacts
+          path: ./artifacts/gradle-artifacts
+
+      - name: Download docs artifacts
+        if: ${{ needs.build-docs.result == 'success' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-artifacts
+          path: ./artifacts/docs-artifacts
 
       - name: Prepare upload directory
         run: |

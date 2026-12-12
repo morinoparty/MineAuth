@@ -195,6 +195,20 @@ tasks {
         // 他プラグインがkotlinx-coroutines-slf4jをバンドルしていても影響を受けない
         relocate("io.ktor", "party.morino.mineauth.shadow.io.ktor")
         relocate("kotlinx.coroutines.slf4j", "party.morino.mineauth.shadow.kotlinx.coroutines.slf4j")
+        // 同梱した依存のうち、MineAuth から参照しないクラスを除いて JAR を小さくする（主に Ktor）。
+        // 次のものは丸ごと残す
+        // - api モジュール: MineAuth が参照しなくてもアドオンが使う
+        // - cloud: アノテーションのコマンドをリフレクションで読む
+        // - OpenTelemetry instrumentation・password4j: 定数だけの参照やリフレクションで読むクラスを minimize が辿れない
+        minimize {
+            exclude(project(":api"))
+            exclude(dependency("org.incendo:.*:.*"))
+            exclude(dependency("io.leangen.geantyref:.*:.*"))
+            exclude(dependency("io.opentelemetry.instrumentation:.*:.*"))
+            exclude(dependency("com.password4j:.*:.*"))
+        }
+        // 同梱した依存の Maven メタデータと module-info は実行時に使わない
+        exclude("META-INF/maven/**", "META-INF/versions/*/module-info.class", "module-info.class")
     }
     test {
         useJUnitPlatform()
