@@ -481,8 +481,10 @@ jobs:
   comment:
     needs: [setup, build-gradle, game-test, upload-s3]
     runs-on: ubuntu-latest
-    # Dependabot の実行には Actions secrets が渡されないため、PR コメントをスキップする
-    if: ${{ github.actor != 'dependabot[bot]' && (github.event.action == 'opened' || github.event.action == 'synchronize') }}
+    # Dependabot の実行には Actions secrets が渡されないため、PR コメントをスキップする。
+    # build-docs がスキップされると既定の success() では後続のこのジョブまでスキップされるため、
+    # アップロードが成功したかどうかで判断する
+    if: ${{ !cancelled() && needs.upload-s3.result == 'success' && github.actor != 'dependabot[bot]' && (github.event.action == 'opened' || github.event.action == 'synchronize') }}
     env:
       COMMIT_SHORT_SHA: ${{ needs.setup.outputs.commit_sha }}
     steps:
