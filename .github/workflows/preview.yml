@@ -56,7 +56,13 @@ jobs:
             echo "dokka=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files=$(gh pr diff "$PR_NUMBER" --repo "${{ github.repository }}" --name-only)
+          # 一覧を取れなかったときは、プレビューを欠かさないようすべて作る
+          if ! files=$(gh api --paginate "repos/${{ github.repository }}/pulls/${PR_NUMBER}/files" -q '.[].filename'); then
+            echo "::warning::Could not list the changed files; building docs and Dokka"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "dokka=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Docs サイト（Fumadocs）の入力は docs/ 配下だけで完結している
           if echo "$files" | grep -qE '^(docs/|\.github/workflows/preview\.yml$)'; then
             echo "docs=true" >> "$GITHUB_OUTPUT"
@@ -455,7 +461,7 @@ jobs:
           # Dokka のページは index.html を名指しでリンクするため、ディレクトリで参照される
           # dokka/ 直下とモジュール（dokka/api/ など）の入口だけを置く
           if [ -d ./upload-gzip/docs ]; then
-            (cd ./upload-gzip/docs && find . \( -path ./dokka -prune -o -name index.html -print \) ; find ./dokka -maxdepth 2 -name index.html 2>/dev/null) \
+            (cd ./upload-gzip/docs && find . \( -path ./dokka -prune -o -name index.html -print \) ; if [ -d ./dokka ]; then find ./dokka -maxdepth 2 -name index.html; fi) \
               | tr '\n' '\0' \
               | xargs -0 -r -P 16 -I {} sh -c '
                   relative="${1#./}"
