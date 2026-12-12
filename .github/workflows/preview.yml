@@ -32,6 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       commit_sha: ${{ steps.vars.outputs.commit_sha }}
+      docs_changed: ${{ steps.changes.outputs.docs }}
+      dokka_changed: ${{ steps.changes.outputs.dokka }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -40,6 +42,33 @@ jobs:
         run: |
           calculatedSha=$(git rev-parse --short HEAD)
           echo "commit_sha=$calculatedSha" >> $GITHUB_OUTPUT
+
+      # プレビューの容量を抑えるため、Docs と Dokka は入力が変わった PR でだけ作ってアップロードする。
+      # master への push と手動実行では、キャッシュを温めるためにすべて作る
+      - name: Detect changed areas
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "dokka=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh pr diff "$PR_NUMBER" --repo "${{ github.repository }}" --name-only)
+          # Docs サイト（Fumadocs）の入力は docs/ 配下だけで完結している
+          if echo "$files" | grep -qE '^(docs/|\.github/workflows/preview\.yml$)'; then
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs=false" >> "$GITHUB_OUTPUT"
+          fi
+          # Dokka は公開 API（api モジュール）の KDoc と、Dokka の設定・バージョンが変わったときだけ作る
+          if echo "$files" | grep -qE '^(api/src/main/|build\.gradle\.kts$|gradle/libs\.versions\.toml$|\.github/workflows/preview\.yml$)'; then
+            echo "dokka=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dokka=false" >> "$GITHUB_OUTPUT"
+          fi
 
   # Gradle ビルドジョブ（docs と並列実行）
   build-gradle:
@@ -111,7 +140,8 @@ jobs:
       - name: Generate Allure report
         if: success() || failure()
         continue-on-error: true
-        run: allure generate ./build/allure-results-aggregated -o ./build/allure-report --clean
+        # 数百のファイルに分かれるとアップロードのオブジェクト数が増えるため、1 枚の HTML にまとめる
+        run: allure generate --single-file ./build/allure-results-aggregated -o ./build/allure-report --clean
 
       - name: Publish test results
         id: publish-test-results
@@ -143,8 +173,12 @@ jobs:
             fi
           done
 
-          cp -r ./core/build/reports/tests/test/* ./gradle-artifacts/junit/ || echo "No JUnit reports found"
-          cp -r ./build/reports/detekt/* ./gradle-artifacts/detekt/
+          # JUnit の HTML レポートは Allure と内容が重なるため、ユニットテストが失敗したときだけ載せる
+          if [ "${{ steps.publish-test-results.outputs.failed }}" != "0" ]; then
+            cp -r ./core/build/reports/tests/test/* ./gradle-artifacts/junit/ || echo "No JUnit reports found"
+          fi
+          # PR コメントから開くのは detekt.html だけなので、md・sarif・xml は載せない
+          cp ./build/reports/detekt/detekt.html ./gradle-artifacts/detekt/
           cp -r ./build/allure-report/* ./gradle-artifacts/allure/ || echo "No Allure reports found"
 
       # GitHub Attestations で署名
@@ -242,6 +276,7 @@ jobs:
   # Docs ビルドジョブ（gradle と並列実行）
   build-docs:
     needs: setup
+    if: ${{ needs.setup.outputs.docs_changed == 'true' || needs.setup.outputs.dokka_changed == 'true' }}
     runs-on: ubuntu-latest
     env:
       COMMIT_SHORT_SHA: ${{ needs.setup.outputs.commit_sha }}
@@ -293,13 +328,22 @@ jobs:
       # ルートの :dokkaGenerate だけを実行する（core と api を集約したもの）。
       # タスク名だけを指定すると、docs に使わない各 addon の Dokka まで生成してしまう
       - name: Generate Dokka API documentation
+        if: ${{ needs.setup.outputs.dokka_changed == 'true' }}
         run: ./gradlew :dokkaGenerate
 
       - name: Build Fumadocs
+        if: ${{ needs.setup.outputs.docs_changed == 'true' }}
         working-directory: docs
         env:
           BASE_PATH: /mineauth/${{ env.COMMIT_SHORT_SHA }}/docs
         run: pnpm run build
+
+      # Docs が変わらず Dokka だけ作る場合は、Next.js のビルドを省いて Dokka をそのまま docs/dokka に置く
+      - name: Collect Dokka without the docs site
+        if: ${{ needs.setup.outputs.docs_changed != 'true' }}
+        run: |
+          mkdir -p ./docs/out
+          cp -r ./docs/public/dokka ./docs/out/dokka
 
       - name: Upload docs artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -313,7 +357,8 @@ jobs:
   upload-s3:
     needs: [setup, build-gradle, build-docs, game-test]
     # master への push はキャッシュを書き込むためだけに走らせるので、プレビューはアップロードしない
-    if: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && !cancelled() && needs.setup.result == 'success' && needs.build-gradle.result == 'success' && needs.build-docs.result == 'success' && needs.game-test.result == 'success' }}
+    # build-docs は Docs も Dokka も変わらない PR ではスキップされる
+    if: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && !cancelled() && needs.setup.result == 'success' && needs.build-gradle.result == 'success' && (needs.build-docs.result == 'success' || needs.build-docs.result == 'skipped') && needs.game-test.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       COMMIT_SHORT_SHA: ${{ needs.setup.outputs.commit_sha }}
@@ -333,8 +378,12 @@ jobs:
           cp -r ./artifacts/gradle-artifacts/junit ./upload/ || echo "No JUnit reports"
           cp -r ./artifacts/gradle-artifacts/detekt ./upload/ || echo "No Detekt reports"
           cp -r ./artifacts/gradle-artifacts/allure ./upload/ || echo "No Allure reports"
-          mkdir -p ./upload/docs
-          mv ./artifacts/docs-artifacts/* ./upload/docs/
+          if [ -d ./artifacts/docs-artifacts ]; then
+            mkdir -p ./upload/docs
+            mv ./artifacts/docs-artifacts/* ./upload/docs/
+          fi
+          # 空のディレクトリ（JUnit を載せない場合など）は送らない
+          find ./upload -type d -empty -delete
 
       # fukurou-paper-* の成果物から 1 枚のビューアーを作る。ほかのレポートと同じ S3 の場所へ下のステップで上げるので、ここでは公開しない
       - name: Build fukurou viewer
@@ -373,23 +422,45 @@ jobs:
           # docs の BASE_PATH (/mineauth/<sha>/docs) と揃えるため、プレフィックスは小文字の mineauth にする
           export PREFIX="mineauth/${COMMIT_SHORT_SHA}"
 
-          # JAR・Docs・レポート・fukurou のビューアー（ある場合）をまとめて 1 プロセスで送る
+          # バケットの容量を抑えるため、テキストのファイルは gzip で圧縮し Content-Encoding: gzip を付けて置く
+          # （ファイル名は変えないので、Content-Type は今までどおり拡張子から決まり、ブラウザーが展開する）。
+          # JAR などのダウンロードするファイルと、fukurou のビューアーはそのまま送る
+          mkdir -p ./upload-gzip
+          (cd ./upload && find . -type f \
+            \( -name '*.html' -o -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.svg' -o -name '*.txt' -o -name '*.md' \) \
+            -not -path './fukurou/*' -print0) \
+            | while IFS= read -r -d '' file; do
+                mkdir -p "./upload-gzip/$(dirname "$file")"
+                gzip -9 -n -c "./upload/$file" > "./upload-gzip/$file"
+                rm "./upload/$file"
+              done
+
+          # 圧縮したもの・そのままのものを、それぞれ 1 プロセスで送る
+          rclone copy ./upload-gzip "s3:${S3_UPLOAD_BUCKET}/${PREFIX}" \
+            --header-upload "Content-Encoding: gzip" \
+            --transfers=32 --checkers=32 --stats=5s --stats-one-line -v
           rclone copy ./upload "s3:${S3_UPLOAD_BUCKET}/${PREFIX}" \
             --transfers=32 --checkers=32 --stats=5s --stats-one-line -v
 
           # 公開ドメインはディレクトリの URL から index.html を自動で解決しない。
-          # docs のリンクは末尾スラッシュ (trailingSlash: true) なので、各 index.html を
-          # 末尾スラッシュのキーとしても置き、リンク先や直接開いた URL が 404 にならないようにする
-          find ./upload/docs -name index.html -print0 \
-            | xargs -0 -P 16 -I {} sh -c '
-                relative="${1#./upload/docs/}"
-                aws s3api put-object \
-                  --bucket "$S3_UPLOAD_BUCKET" \
-                  --key "$PREFIX/docs/${relative%index.html}" \
-                  --body "$1" \
-                  --content-type "text/html; charset=utf-8" \
-                  --endpoint-url "$S3_ENDPOINT" > /dev/null
-              ' _ {}
+          # docs のリンクは末尾スラッシュ (trailingSlash: true) なので、Next.js のページの index.html を
+          # 末尾スラッシュのキーとしても置き、リンク先や直接開いた URL が 404 にならないようにする。
+          # Dokka のページは index.html を名指しでリンクするため、ディレクトリで参照される
+          # dokka/ 直下とモジュール（dokka/api/ など）の入口だけを置く
+          if [ -d ./upload-gzip/docs ]; then
+            (cd ./upload-gzip/docs && find . \( -path ./dokka -prune -o -name index.html -print \) ; find ./dokka -maxdepth 2 -name index.html 2>/dev/null) \
+              | tr '\n' '\0' \
+              | xargs -0 -r -P 16 -I {} sh -c '
+                  relative="${1#./}"
+                  aws s3api put-object \
+                    --bucket "$S3_UPLOAD_BUCKET" \
+                    --key "$PREFIX/docs/${relative%index.html}" \
+                    --body "./upload-gzip/docs/$relative" \
+                    --content-type "text/html; charset=utf-8" \
+                    --content-encoding gzip \
+                    --endpoint-url "$S3_ENDPOINT" > /dev/null
+                ' _ {}
+          fi
 
           echo "S3 upload completed"
 
@@ -413,7 +484,8 @@ jobs:
       - name: Get limit time
         id: limit-time
         run: |
-          limit_time=$(date -d "7 days" +%Y-%m-%d)
+          # バケットのライフサイクルルールで 3 日後に自動で削除される
+          limit_time=$(date -d "3 days" +%Y-%m-%d)
           echo "LIMIT_TIME=$limit_time" >> $GITHUB_ENV
 
       - name: Create comment file
@@ -426,6 +498,9 @@ jobs:
           DOKKA_URL: "${{ env.S3_PUBLIC_URL }}/mineauth/${{ env.COMMIT_SHORT_SHA }}/docs/dokka/index.html"
           FUKUROU_VIEWER_URL: "${{ env.S3_PUBLIC_URL }}/mineauth/${{ env.COMMIT_SHORT_SHA }}/fukurou/index.html"
           ATTESTATION_URL: "${{ needs.build-gradle.outputs.attestation_url }}"
+          DOCS_CHANGED: ${{ needs.setup.outputs.docs_changed }}
+          DOKKA_CHANGED: ${{ needs.setup.outputs.dokka_changed }}
+          UNIT_TEST_FAILED: ${{ needs.build-gradle.outputs.test_failed }}
           LIMIT_TIME: ${{ env.LIMIT_TIME }}
         run: |
           # バイト数を読みやすい単位に変換する (1 MiB 以上は MB、それ未満は KB)
@@ -456,11 +531,27 @@ jobs:
             fi
           done
 
+          # アップロードしたものだけをリンクする（Docs・Dokka は入力が変わった PR、JUnit はテストが失敗したときだけ）
+          DOCS_ROWS=""
+          if [ "$DOCS_CHANGED" = "true" ]; then
+            DOCS_ROWS="${DOCS_ROWS}| 📖 Documentation | [Preview]($DOCS_PREVIEW_URL) |
+          "
+          fi
+          if [ "$DOKKA_CHANGED" = "true" ]; then
+            DOCS_ROWS="${DOCS_ROWS}| 📖 Dokka API | [Preview]($DOKKA_URL) |
+          "
+          fi
+          JUNIT_ROW=""
+          if [ "$UNIT_TEST_FAILED" != "0" ]; then
+            JUNIT_ROW="| 🧪 JUnit Report | [Report]($JUNIT_REPORT_URL) |
+          "
+          fi
+
           cat << EOF > comment.md
           ## 🚀 Preview of ${{ github.event.repository.name }}
 
           ### 📦 Preview JARs
-          Available for 7 days (until $LIMIT_TIME)
+          Available for 3 days (until $LIMIT_TIME)
           | Artifact | Download | Size |
           |----------|----------|------|
           | Core | [${{ env.PROJECT_NAME }}-core-${{ env.COMMIT_SHORT_SHA }}.jar]($JAR_BASE_URL/${{ env.PROJECT_NAME }}-core-${{ env.COMMIT_SHORT_SHA }}.jar) | $CORE_SIZE |
@@ -469,14 +560,11 @@ jobs:
           > 📜 **Attestation** (SLSA provenance): [Verify on GitHub]($ATTESTATION_URL) or run \`gh attestation verify <jar-file> --owner morinoparty\`
 
           ### 📖 Documentation & Reports
-          Available for 7 days (until $LIMIT_TIME)
+          Available for 3 days (until $LIMIT_TIME)
           | Resource | Link |
           |----------|------|
-          | 📖 Documentation | [Preview]($DOCS_PREVIEW_URL) |
-          | 📖 Dokka API | [Preview]($DOKKA_URL) |
-          | 🧪 Allure Report | [Report]($ALLURE_REPORT_URL) |
-          | 🧪 JUnit Report | [Report]($JUNIT_REPORT_URL) |
-          | 🎮 In-game Tests (fukurou) | [Viewer]($FUKUROU_VIEWER_URL) |
+          ${DOCS_ROWS}| 🧪 Allure Report | [Report]($ALLURE_REPORT_URL) |
+          ${JUNIT_ROW}| 🎮 In-game Tests (fukurou) | [Viewer]($FUKUROU_VIEWER_URL) |
           | 🔍 Detekt Report | [Report]($DETEKT_REPORT_URL) |
 
           ### 🧪 Test Summary
