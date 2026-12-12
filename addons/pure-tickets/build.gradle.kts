@@ -15,8 +15,6 @@ dependencies {
     compileOnly(project(":api"))
     compileOnly(libs.paper.api)
 
-    implementation(libs.bundles.commands)
-
     implementation(libs.koin.core)
 
     // Paperのlibraries機能またはMineAuthコアから提供されるライブラリ（compileOnly）
@@ -45,6 +43,14 @@ tasks {
             exclude(dependency("org.jetbrains.exposed:.*:.*"))
             exclude(dependency("io.arrow-kt:.*:.*"))
         }
+        // 同梱した依存のうち、このアドオンから参照しないクラスを除いて JAR を小さくする。
+        // Koin はインライン化された inject() から KoinComponentKt などを参照するが、
+        // minimize() はその参照を辿れずに消してしまうため、丸ごと残す
+        minimize {
+            exclude(dependency("io.insert-koin:.*:.*"))
+        }
+        // 同梱した依存の Maven メタデータと module-info は実行時に使わない
+        exclude("META-INF/maven/**", "META-INF/versions/*/module-info.class", "module-info.class")
     }
     runServer {
         minecraftVersion("1.21.8")
