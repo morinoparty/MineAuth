@@ -338,6 +338,13 @@ jobs:
           BASE_PATH: /mineauth/${{ env.COMMIT_SHORT_SHA }}/docs
         run: pnpm run build
 
+      # 静的プレビューでは RSC ペイロード（index.txt と __next.*.txt）が無くても、
+      # Next.js は取得に失敗した遷移を通常のページ読み込みに切り替えるので、アップロードから外す
+      - name: Drop RSC payloads from the docs preview
+        if: ${{ needs.setup.outputs.docs_changed == 'true' }}
+        working-directory: docs/out
+        run: find . -type f \( -name 'index.txt' -o -name '__next.*.txt' \) -delete
+
       # Docs が変わらず Dokka だけ作る場合は、Next.js のビルドを省いて Dokka をそのまま docs/dokka に置く
       - name: Collect Dokka without the docs site
         if: ${{ needs.setup.outputs.docs_changed != 'true' }}
