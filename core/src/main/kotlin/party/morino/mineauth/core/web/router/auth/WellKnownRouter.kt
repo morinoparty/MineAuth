@@ -7,6 +7,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import party.morino.mineauth.core.file.data.JWTConfigData
 import party.morino.mineauth.core.file.data.MineAuthConfig
+import party.morino.mineauth.core.file.utils.JwtProvider
 import party.morino.mineauth.core.file.utils.KeyUtils
 import party.morino.mineauth.core.integration.luckperms.LuckPermsIntegration
 import party.morino.mineauth.core.web.components.auth.OIDCDiscoveryResponse
@@ -32,7 +33,9 @@ object WellKnownRouter : KoinComponent {
                 val response = OIDCDiscoveryResponse.fromBaseUrl(
                     baseUrl = get<JWTConfigData>().issuer,
                     emailEnabled = emailEnabled,
-                    rolesEnabled = rolesEnabled
+                    rolesEnabled = rolesEnabled,
+                    // jwks.jsonに載せている鍵と同じ一覧から作り、公開していないアルゴリズムを広告しない
+                    idTokenSigningAlgorithms = JwtProvider.signingKeys().algorithms
                 )
                 call.respond(response)
             }

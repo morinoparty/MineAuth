@@ -16,6 +16,7 @@ import org.jetbrains.exposed.v1.jdbc.transactions.experimental.newSuspendedTrans
 import org.jetbrains.exposed.v1.jdbc.update
 import party.morino.mineauth.core.database.OAuthClientRedirectUris
 import party.morino.mineauth.core.database.OAuthClients
+import party.morino.mineauth.core.model.SigningAlgorithm
 import party.morino.mineauth.core.utils.Argon2Utils
 import party.morino.mineauth.core.web.telemetry.withDatabaseSpan
 import java.security.SecureRandom
@@ -49,7 +50,9 @@ data class OAuthClientData(
     val createdAt: LocalDateTime,
     val updatedAt: LocalDateTime,
     // トークンイントロスペクションの利用権限（Publicクライアントは常にfalse）
-    val introspectionAllowed: Boolean = false
+    val introspectionAllowed: Boolean = false,
+    // ID Tokenの署名アルゴリズム（未指定のクライアントはRS256）
+    val idTokenSignedResponseAlg: SigningAlgorithm = SigningAlgorithm.DEFAULT
 )
 
 /**
@@ -101,6 +104,7 @@ object OAuthClientRepository {
      * @param redirectUris リダイレクトURI（登録順に保存する）
      * @param issuerAccountId 発行者のアカウントID
      * @param introspectionAllowed トークンイントロスペクションを許可するか（Confidentialクライアントにのみ適用する）
+     * @param idTokenSignedResponseAlg ID Tokenの署名アルゴリズム
      * @return 成功時は作成されたクライアント（Confidentialの場合は平文シークレット付き）、失敗時はエラー
      */
     suspend fun create(
@@ -108,7 +112,8 @@ object OAuthClientRepository {
         clientType: ClientType,
         redirectUris: List<String>,
         issuerAccountId: String,
-        introspectionAllowed: Boolean = false
+        introspectionAllowed: Boolean = false,
+        idTokenSignedResponseAlg: SigningAlgorithm = SigningAlgorithm.DEFAULT
     ): Either<OAuthClientError, OAuthClientCreationResult> = newSuspendedTransaction {
         try {
             // 発行者アカウントの存在確認
@@ -140,6 +145,7 @@ object OAuthClientRepository {
                 it[OAuthClients.clientSecretHash] = secretHash
                 it[OAuthClients.issuerAccountId] = issuerAccountId
                 it[OAuthClients.introspectionAllowed] = grantedIntrospection
+                it[OAuthClients.idTokenSignedResponseAlg] = idTokenSignedResponseAlg.name
                 it[OAuthClients.createdAt] = now
                 it[OAuthClients.updatedAt] = now
             }
@@ -155,7 +161,8 @@ object OAuthClientRepository {
                     issuerAccountId = issuerAccountId,
                     createdAt = now,
                     updatedAt = now,
-                    introspectionAllowed = grantedIntrospection
+                    introspectionAllowed = grantedIntrospection,
+                    idTokenSignedResponseAlg = idTokenSignedResponseAlg
                 ),
                 clientSecret = plainSecret
             ).right()
@@ -313,6 +320,39 @@ object OAuthClientRepository {
 
             newSecret.right()
         } catch (e: Exception) {
+            OAuthClientError.DatabaseError(e.message ?: "Unknown error").left()
+        }
+    }
+
+    /**
+     * ID Tokenの署名アルゴリズムを変更する
+     *
+     * 変更は次のトークン発行から有効になる（トークンエンドポイントがクライアントをDBから読み直すため）
+     *
+     * @param clientId クライアントID
+     * @param algorithm 署名アルゴリズム（列挙で受け取るため、対応していない値は渡せない）
+     * @return 成功時は更新されたクライアントデータ、失敗時はエラー
+     */
+    suspend fun setIdTokenSignedResponseAlg(
+        clientId: String,
+        algorithm: SigningAlgorithm
+    ): Either<OAuthClientError, OAuthClientData> = newSuspendedTransaction {
+        try {
+            val updatedRows = OAuthClients.update({ OAuthClients.clientId eq clientId }) {
+                it[idTokenSignedResponseAlg] = algorithm.name
+                it[updatedAt] = LocalDateTime.now()
+            }
+            if (updatedRows == 0) {
+                return@newSuspendedTransaction OAuthClientError.NotFound.left()
+            }
+
+            // 更新後のデータを取得して返す
+            val updated = OAuthClients.selectAll()
+                .where { OAuthClients.clientId eq clientId }
+                .first()
+
+            updated.toOAuthClientData(findRedirectUris(clientId)).right()
+        } catch (e: SQLException) {
             OAuthClientError.DatabaseError(e.message ?: "Unknown error").left()
         }
     }
@@ -487,6 +527,8 @@ object OAuthClientRepository {
         issuerAccountId = this[OAuthClients.issuerAccountId],
         createdAt = this[OAuthClients.createdAt],
         updatedAt = this[OAuthClients.updatedAt],
-        introspectionAllowed = this[OAuthClients.introspectionAllowed]
+        introspectionAllowed = this[OAuthClients.introspectionAllowed],
+        // 手作業で不正な値を入れられても、RPとの互換性が高い既定のRS256で署名する
+        idTokenSignedResponseAlg = SigningAlgorithm.fromValue(this[OAuthClients.idTokenSignedResponseAlg]) ?: SigningAlgorithm.DEFAULT
     )
 }

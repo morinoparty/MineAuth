@@ -1,5 +1,6 @@
 package party.morino.mineauth.core.web.router.auth.oauth
 
+import arrow.core.getOrElse
 import arrow.core.left
 import arrow.core.right
 import com.auth0.jwt.JWT
@@ -27,11 +28,13 @@ import party.morino.mineauth.core.database.RevokedTokens
 import party.morino.mineauth.core.file.utils.JwtProvider
 import party.morino.mineauth.core.file.utils.JwtTestSupport
 import party.morino.mineauth.core.mocks.logging.RecordingLogHandler
+import party.morino.mineauth.core.model.SigningAlgorithm
 import party.morino.mineauth.core.model.TokenKind
 import party.morino.mineauth.core.model.grantId
 import party.morino.mineauth.core.model.tokenKind
 import party.morino.mineauth.core.repository.ClientType
 import party.morino.mineauth.core.repository.OAuthClientCreationResult
+import party.morino.mineauth.core.repository.OAuthClientRepository
 import party.morino.mineauth.core.repository.RevokedGrantRepository
 import party.morino.mineauth.core.repository.TokenType
 import party.morino.mineauth.core.web.router.auth.data.AuthorizedData
@@ -74,6 +77,8 @@ class GrantRevocationTest : OAuthRouteTestBase() {
         // 発行に使う鍵をKeyUtilsのキャッシュではなくテスト用の鍵に差し替える
         mockkObject(JwtProvider)
         every { JwtProvider.algorithm } returns JwtTestSupport.algorithm
+        // ID Tokenのkidを検証側（JwtTestSupport.verifiers）と揃える
+        every { JwtProvider.signingKeys(any()) } returns JwtTestSupport.signingKeys
 
         val plugin = mockk<MineAuth>(relaxed = true)
         every { plugin.logger } returns logs.newLogger()
@@ -403,6 +408,9 @@ class GrantRevocationTest : OAuthRouteTestBase() {
         assertEquals(TokenKind.ACCESS, accessToken.tokenKind())
         assertEquals(TokenKind.REFRESH, refreshToken.tokenKind())
         assertEquals(TokenKind.ID, idToken.tokenKind())
+        // id_token_signed_response_algを指定していないクライアントのID TokenはRS256の鍵とkidで署名される
+        assertEquals("RS256", idToken.algorithm)
+        assertEquals(JwtTestSupport.signingKeys.forAlgorithm(SigningAlgorithm.RS256).keyId, idToken.keyId)
 
         // RFC 9068 Section 2.2: アクセストークンのsubはプレイヤーのUUID
         assertEquals(playerId.toString(), accessToken.subject)
@@ -411,5 +419,32 @@ class GrantRevocationTest : OAuthRouteTestBase() {
         assertEquals(grantId, accessToken.grantId())
         assertEquals(grantId, refreshToken.grantId())
         assertNull(idToken.grantId())
+    }
+
+    @Test
+    @DisplayName("A client registered with ES256 receives an ID token signed with the ES256 key and kid")
+    fun es256ClientReceivesEs256IdToken() = oauthTestApplication {
+        val clientId = registerClient(ClientType.PUBLIC).client.clientId
+        OAuthClientRepository.setIdTokenSignedResponseAlg(clientId, SigningAlgorithm.ES256)
+            .getOrElse { error("Failed to set the algorithm: $it") }
+        val code = issueCode(clientId, UUID.randomUUID().toString())
+
+        val response = client.submitForm(
+            url = "/oauth2/token",
+            formParameters = parameters {
+                append("grant_type", "authorization_code")
+                append("code", code)
+                append("redirect_uri", redirectUri)
+                append("code_verifier", codeVerifier)
+                append("client_id", clientId)
+            }
+        )
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val idToken = JwtTestSupport.verifiers.idTokenHint.verify(response.tokenField("id_token"))
+        assertEquals("ES256", idToken.algorithm)
+        assertEquals(JwtTestSupport.signingKeys.forAlgorithm(SigningAlgorithm.ES256).keyId, idToken.keyId)
+        // アクセストークンはクライアントの設定によらずRS256のまま
+        assertEquals("RS256", JwtTestSupport.verifiers.bearer.verify(response.tokenField("access_token")).algorithm)
     }
 }

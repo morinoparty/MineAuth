@@ -51,6 +51,7 @@ class TokenVerifiersReloadTest {
         // 署名鍵はKeyUtilsのJVM全体のキャッシュではなくテスト用の鍵を使う
         mockkObject(JwtProvider)
         every { JwtProvider.algorithm } returns JwtTestSupport.algorithm
+        every { JwtProvider.es256Algorithm } returns JwtTestSupport.es256Algorithm
     }
 
     @AfterEach

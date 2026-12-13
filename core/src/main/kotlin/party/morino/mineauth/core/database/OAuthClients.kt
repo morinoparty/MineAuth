@@ -3,6 +3,7 @@ package party.morino.mineauth.core.database
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.javatime.datetime
+import party.morino.mineauth.core.model.SigningAlgorithm
 import java.time.LocalDateTime
 
 /**
@@ -31,6 +32,10 @@ object OAuthClients : Table("oauth_clients") {
     // トークンイントロスペクション（RFC 7662）の利用権限。サーバー管理者が許可したConfidentialクライアントのみtrueになる
     // 既存のテーブルには DatabaseMigrator が追加するため、DB側のデフォルト値が必要（clientDefaultでは既存行を埋められない）
     val introspectionAllowed = bool("introspection_allowed").default(false)
+
+    // ID Tokenの署名アルゴリズム（OIDC Dynamic Client Registration の id_token_signed_response_alg に相当）
+    // 既存のクライアントがRS256のまま動き続けるよう、DB側のデフォルト値で既存行を埋める
+    val idTokenSignedResponseAlg = varchar("id_token_signed_response_alg", 10).default(SigningAlgorithm.DEFAULT.name)
 
     // 作成日時
     val createdAt = datetime("created_at").clientDefault { LocalDateTime.now() }

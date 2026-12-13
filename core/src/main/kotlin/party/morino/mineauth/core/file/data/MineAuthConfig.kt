@@ -96,8 +96,11 @@ data class JwtConfig(
     // 秘密鍵ファイル名（pluginsDir相対）
     val privateKeyFile: String = "privateKey.pem",
 
-    // JWKのキーID
-    val keyId: @Serializable(with = UUIDSerializer::class) UUID = UUID.randomUUID()
+    // JWKのキーID（RS256署名鍵のkid）
+    val keyId: @Serializable(with = UUIDSerializer::class) UUID = UUID.randomUUID(),
+
+    // ES256署名鍵のkid（keyIdと同じく、省略時に生成した値をconfig.jsonへ書き戻す）
+    val es256KeyId: @Serializable(with = UUIDSerializer::class) UUID = UUID.randomUUID()
 )
 
 /**

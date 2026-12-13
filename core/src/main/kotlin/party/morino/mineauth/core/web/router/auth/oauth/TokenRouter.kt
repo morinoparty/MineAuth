@@ -20,6 +20,7 @@ import party.morino.mineauth.core.file.data.JWTConfigData
 import party.morino.mineauth.core.file.data.MineAuthConfig
 import party.morino.mineauth.core.file.utils.JwtProvider
 import party.morino.mineauth.core.integration.luckperms.LuckPermsIntegration
+import party.morino.mineauth.core.model.SigningAlgorithm
 import party.morino.mineauth.core.model.TokenKind
 import party.morino.mineauth.core.web.components.auth.ClientData
 import party.morino.mineauth.core.web.components.auth.TokenData
@@ -266,7 +267,7 @@ object TokenRouter: KoinComponent {
                     // scopeに"openid"が含まれる場合のみID Tokenを発行（OIDC準拠）
                     val idToken = if (data.scope.contains("openid")) {
                         withSpan("jwt.issue", attributes = tokenTypeAttributes("id")) {
-                            issueIdToken(data, clientId, token)
+                            issueIdToken(data, clientId, token, clientData.idTokenSignedResponseAlg)
                         }
                     } else null
 
@@ -738,14 +739,18 @@ object TokenRouter: KoinComponent {
      * @param data 認可データ
      * @param clientId クライアントID
      * @param accessToken アクセストークン（at_hash計算用）
+     * @param signingAlgorithm クライアントに登録されたID Tokenの署名アルゴリズム（id_token_signed_response_alg）
      * @return ID Token（JWT形式）
      */
     private suspend fun issueIdToken(
         data: AuthorizedData,
         clientId: String?,
-        accessToken: String
+        accessToken: String,
+        signingAlgorithm: SigningAlgorithm
     ): String {
         val configData = get<JWTConfigData>()
+        // クライアントのアルゴリズムの鍵とkidを組で取得し、署名とヘッダーのkidが食い違わないようにする
+        val signingKey = JwtProvider.signingKeys(configData).forAlgorithm(signingAlgorithm)
         val config = get<MineAuthConfig>()
         val now = Date()
         val sub = data.uniqueId.toString()
@@ -779,7 +784,7 @@ object TokenRouter: KoinComponent {
         // typはRPとの互換性のためJWTのままとし、token_typeクレームは持たせない
         return JwtProvider.newToken(TokenKind.ID)
             // JWTヘッダー
-            .withKeyId(configData.keyId.toString())
+            .withKeyId(signingKey.keyId)
             // 必須クレーム（OIDC Core Section 2）
             .withIssuer(configData.issuer)                           // iss: Issuer Identifier
             .withSubject(sub)                                        // sub: Subject Identifier
@@ -815,7 +820,8 @@ object TokenRouter: KoinComponent {
             }
             // 任意クレーム（Authorization Code Flowでは任意だが、検証に有用）
             .withClaim("at_hash", calculateAtHash(accessToken))      // at_hash: Access Token hash
-            // 署名（RS256）— JwtProviderのキャッシュ済みアルゴリズムを使用
-            .sign(JwtProvider.algorithm)
+            // 署名（クライアントが選んだRS256またはES256）— JwtProviderのキャッシュ済み鍵を使用
+            // at_hashはどちらのアルゴリズムでもSHA-256の左半分になる（OIDC Core Section 3.1.3.6）
+            .sign(signingKey.jwtAlgorithm)
     }
 }

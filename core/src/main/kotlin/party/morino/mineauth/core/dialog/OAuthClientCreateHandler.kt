@@ -13,6 +13,7 @@ import org.koin.core.component.inject
 import party.morino.mineauth.core.MineAuth
 import party.morino.mineauth.core.i18n.Translations.sendTranslated
 import party.morino.mineauth.core.i18n.Translations.translate
+import party.morino.mineauth.core.model.SigningAlgorithm
 import party.morino.mineauth.core.repository.AccountRepository
 import party.morino.mineauth.core.repository.ClientType
 import party.morino.mineauth.core.repository.OAuthClientCreationResult
@@ -41,13 +42,15 @@ object OAuthClientCreateHandler : KoinComponent {
      * @param clientType クライアント種別（"public" or "confidential"）
      * @param redirectUriInput リダイレクトURIの入力値（改行区切りで複数指定できる）
      * @param introspectionAllowed トークンイントロスペクションを許可するか（Confidentialクライアントのみ選択できる）
+     * @param idTokenSignedResponseAlg ID Tokenの署名アルゴリズム（"RS256" or "ES256"）
      */
     fun handleCreate(
         player: Player,
         clientName: String,
         clientType: String,
         redirectUriInput: String,
-        introspectionAllowed: Boolean
+        introspectionAllowed: Boolean,
+        idTokenSignedResponseAlg: String
     ) {
         // コルーチンスコープで非同期処理を実行
         plugin.launch {
@@ -59,7 +62,8 @@ object OAuthClientCreateHandler : KoinComponent {
                     redirectUriInput,
                     introspectionAllowed,
                     // ダイアログの応答はクライアントが組み立てるため、選択肢の表示制御だけに頼らずここで判定する
-                    canGrantIntrospection = player.hasPermission(INTROSPECTION_PERMISSION)
+                    canGrantIntrospection = player.hasPermission(INTROSPECTION_PERMISSION),
+                    idTokenSignedResponseAlg = idTokenSignedResponseAlg
                 )
             ) {
                 is Either.Left -> {
@@ -89,7 +93,9 @@ object OAuthClientCreateHandler : KoinComponent {
                 clientType = type,
                 redirectUris = redirectUris,
                 issuerAccountId = account.accountId,
-                introspectionAllowed = introspectionAllowed
+                introspectionAllowed = introspectionAllowed,
+                // validateで対応するアルゴリズムであることを確認済み
+                idTokenSignedResponseAlg = SigningAlgorithm.fromValue(idTokenSignedResponseAlg) ?: SigningAlgorithm.DEFAULT
             )
 
             // 結果の表示
@@ -104,6 +110,7 @@ object OAuthClientCreateHandler : KoinComponent {
      * 入力値のバリデーション
      *
      * @param canGrantIntrospection 実行者がトークンイントロスペクションを許可できるか
+     * @param idTokenSignedResponseAlg ID Tokenの署名アルゴリズム（設定済みの署名鍵があるものだけを受け付ける）
      * @return 成功時は整形済みのリダイレクトURI一覧、失敗時は拒否理由の翻訳キーと引数
      */
     internal fun validate(
@@ -111,7 +118,8 @@ object OAuthClientCreateHandler : KoinComponent {
         clientType: String,
         redirectUriInput: String,
         introspectionAllowed: Boolean,
-        canGrantIntrospection: Boolean
+        canGrantIntrospection: Boolean,
+        idTokenSignedResponseAlg: String = SigningAlgorithm.DEFAULT.name
     ): Either<TranslatableComponent, List<String>> {
         // クライアント名のチェック
         if (clientName.isBlank()) {
@@ -140,6 +148,11 @@ object OAuthClientCreateHandler : KoinComponent {
                     Argument.string("permission", INTROSPECTION_PERMISSION)
                 )
             )
+        }
+
+        // ID Tokenの署名アルゴリズムのチェック（応答はクライアントが組み立てるため、選択肢以外の値も届き得る）
+        if (SigningAlgorithm.fromValue(idTokenSignedResponseAlg) == null) {
+            return Either.Left(Component.translatable(VALIDATION_PREFIX + "invalid_id_token_alg"))
         }
 
         // リダイレクトURIのチェック（1件ずつ検証し、拒否理由をそのまま表示する）

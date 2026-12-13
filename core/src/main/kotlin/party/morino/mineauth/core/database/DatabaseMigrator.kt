@@ -49,9 +49,10 @@ object DatabaseMigrator {
      * 1. 存在しないテーブルを作成する
      * 2. 既存の oauth_clients に introspection_allowed カラムを追加する
      * 3. 既存の revoked_tokens に revoked_at_ms カラムを追加する
-     * 4. oauth_clients.redirect_uri の値を oauth_client_redirect_uris にコピーする
-     * 5. テーブル定義から消えたカラム（oauth_clients.redirect_uri）を削除する
-     * 6. 機能の廃止で不要になったテーブル（user_auth_data、login_approvals）を削除する
+     * 4. 既存の oauth_clients に id_token_signed_response_alg カラムを追加する（既存行はRS256）
+     * 5. oauth_clients.redirect_uri の値を oauth_client_redirect_uris にコピーする
+     * 6. テーブル定義から消えたカラム（oauth_clients.redirect_uri）を削除する
+     * 7. 機能の廃止で不要になったテーブル（user_auth_data、login_approvals）を削除する
      *
      * コピーと削除を別トランザクションに分けているのは、
      * MySQLのDDLが暗黙的にコミットされるため、コピーの完了を確定させてから削除したいからである
@@ -67,6 +68,7 @@ object DatabaseMigrator {
         // SchemaUtils.create は既存のテーブルにカラムを追加しないため、ここで補う
         executed += addIntrospectionAllowedColumn()
         executed += addRevokedAtEpochMillisColumn()
+        executed += addIdTokenSignedResponseAlgColumn()
 
         // 旧カラムが残っている場合のみ、データをコピーしてからカラムを削除する
         val hasLegacyColumn = transaction { hasLegacyRedirectUriColumn() }
@@ -158,6 +160,15 @@ object DatabaseMigrator {
      */
     private fun addRevokedAtEpochMillisColumn(): List<String> =
         addDefinedColumnIfMissing(RevokedTokens.revokedAtEpochMillis)
+
+    /**
+     * oauth_clients に id_token_signed_response_alg カラムが無ければ追加する
+     * DB側のデフォルト値（RS256）で既存行が埋まるため、既存のRPに渡るID Tokenの署名は変わらない
+     *
+     * @return 実行したDDL（追加しなかった場合は空）
+     */
+    private fun addIdTokenSignedResponseAlgColumn(): List<String> =
+        addDefinedColumnIfMissing(OAuthClients.idTokenSignedResponseAlg)
 
     /**
      * テーブル定義にあるカラムが実際のスキーマに無ければ追加する
