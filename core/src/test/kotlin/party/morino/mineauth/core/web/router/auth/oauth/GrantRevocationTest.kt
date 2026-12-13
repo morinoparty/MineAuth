@@ -435,4 +435,17 @@ class GrantRevocationTest : OAuthRouteTestBase() {
             validator.validate(TokenKind.ACCESS, JWT.decode(tokens.access))
         )
     }
+
+    @Test
+    @DisplayName("A code issued before a credential change cannot be redeemed")
+    fun credentialChangeRejectsEarlierCodes() = oauthTestApplication {
+        val owner = registerClient(ClientType.CONFIDENTIAL)
+        val code = issueCode(owner.client.clientId, UUID.randomUUID().toString())
+        val data = OAuthRouter.authorizedData.getValue(code)
+
+        // 認可コードの発行時刻はミリ秒で持つので、同じミリ秒の変更でも拒否される
+        transaction { PlayerCredentialStateRepository.markCredentialsChangedInTransaction(data.uniqueId, data.codeIssuedAt) }
+
+        assertInvalidGrant(redeem(code, owner))
+    }
 }

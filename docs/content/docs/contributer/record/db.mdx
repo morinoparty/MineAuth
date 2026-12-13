@@ -207,6 +207,17 @@ Expired rows of `passkey_enrollment_tokens` are deleted by the same periodic cle
 
 ---
 
+## PlayerCredentialStates
+
+Table `player_credential_state` for the time a player last changed credentials. `/ma passkey remove` and `/ma passkey reset` write it in the same transaction that removes the passkey. Access tokens, refresh tokens and authorization codes of the player issued at or before this time are rejected (see [Credential Changes](/docs/developer/oauth/refresh-token-rotation#credential-changes)). The value only moves forward, and rows are never deleted.
+
+| Column Name | Type | Example | Description |
+|-------------|------|---------|-------------|
+| player_uuid | VARCHAR(36) PK | `550e8400-...` | Player's Minecraft UUID |
+| tokens_valid_after | BIGINT | `1765180800000` | Time of the last credential change, in epoch milliseconds |
+
+---
+
 ## ER Diagram
 
 ```mermaid
@@ -314,6 +325,11 @@ erDiagram
         BIGINT created_at
         BIGINT expires_at
         BIGINT consumed_at "nullable"
+    }
+
+    PlayerCredentialStates {
+        VARCHAR(36) player_uuid PK
+        BIGINT tokens_valid_after "epoch ms"
     }
 
     Accounts ||--o{ OAuthClients : "issues"

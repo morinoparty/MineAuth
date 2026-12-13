@@ -265,6 +265,13 @@ object TokenRouter: KoinComponent {
                         return@withSpan
                     }
 
+                    // プレイヤーが認証情報を変える前に発行された認可コードからは、トークンを発行しない
+                    // 交換で発行するトークンのiatは変更より後になり、iatの判定では拒否できないためである
+                    ensureCodeIssuedAfterCredentialChange(data, clientId).onLeft { failure ->
+                        call.respondOAuthError(failure.errorCode, failure.message)
+                        return@withSpan
+                    }
+
                     val token = withSpan("jwt.issue", attributes = tokenTypeAttributes("access")) {
                         issueToken(data, clientId)
                     }
@@ -521,6 +528,37 @@ object TokenRouter: KoinComponent {
                 // 認証情報を変えたことがなければ対象外
                 if (tokensValidAfter != null && PlayerCredentialStateRepository.isIssuedBeforeChange(verified.issuedAt, tokensValidAfter)) {
                     invalidRefreshToken().left()
+                } else {
+                    Unit.right()
+                }
+            }
+        )
+
+    /**
+     * authorization_codeグラントで、プレイヤーが認証情報を変える前に発行された認可コードでないことを確認する
+     *
+     * 認可コードの発行時刻はミリ秒で持っているので、iatのように秒への切り捨ては行わず、変更と同じミリ秒以前を拒否する。
+     * 読み取りに失敗した場合はserver_errorで応答する。認可コードは使用済みになっているので、クライアントは認可からやり直す
+     *
+     * @param data 認可コードに紐づく認可データ
+     * @param clientId 認証済みのクライアントID（ログ用）
+     * @return 有効ならUnit、変更より前に発行されていればinvalid_grant、読み取りの失敗時はserver_error
+     */
+    private suspend fun ensureCodeIssuedAfterCredentialChange(
+        data: AuthorizedData,
+        clientId: String
+    ): Either<TokenRotationFailure, Unit> =
+        PlayerCredentialStateRepository.findTokensValidAfter(data.uniqueId).fold(
+            { error ->
+                get<MineAuth>().logger.severe(
+                    "Failed to read the credential state of a player, answered server_error: client_id=$clientId, error=$error"
+                )
+                TokenRotationFailure(OAuthErrorCode.SERVER_ERROR, "Failed to read the state of the authorization code").left()
+            },
+            { tokensValidAfter ->
+                // 未知のコードと区別できないよう、同じ説明文で拒否する
+                if (tokensValidAfter != null && data.codeIssuedAt <= tokensValidAfter) {
+                    TokenRotationFailure(OAuthErrorCode.INVALID_GRANT, "The authorization code is invalid or expired").left()
                 } else {
                     Unit.right()
                 }

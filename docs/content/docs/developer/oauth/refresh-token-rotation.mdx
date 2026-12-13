@@ -112,6 +112,7 @@ A revocation can also arrive while the same token is being rotated. If the revoc
 When a player removes a passkey with `/ma passkey remove` or `/ma passkey reset confirm`, MineAuth records the time of the removal for that player in the same database transaction. From then on, every access token and refresh token of that player issued before the removal is rejected, across all clients and grants:
 
 - The token endpoint rejects such a refresh token with `invalid_grant`, even within the [grace period](#reuse-grace-period)
+- The token endpoint rejects an authorization code issued before the removal with `invalid_grant`, the same response as for an unknown code, so it cannot be exchanged for new tokens
 - Bearer authentication rejects such an access token
 - The [introspection endpoint](/docs/developer/oauth/introspect) reports such a token as `active: false`
 
