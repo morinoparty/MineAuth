@@ -32,9 +32,6 @@ categories:
   - type: 'pre-exclude'
     when:
       label: 'skip-changelog'
-  # どのカテゴリにも当てはまらない場合はpatchを上げる
-  - type: 'version-resolver'
-    semver-increment: 'patch'
 # PRタイトル先頭のgitmojiとブランチ名からラベルを付ける
 autolabeler:
   - label: 'breaking'
