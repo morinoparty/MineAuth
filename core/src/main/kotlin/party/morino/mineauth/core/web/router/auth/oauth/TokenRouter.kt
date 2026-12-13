@@ -38,6 +38,7 @@ import party.morino.mineauth.core.web.router.auth.oauth.OAuthValidation.validate
 import party.morino.mineauth.core.model.GRANT_ID_CLAIM
 import party.morino.mineauth.core.model.TokenLifetimes
 import party.morino.mineauth.core.model.grantId
+import party.morino.mineauth.core.repository.PlayerCredentialStateRepository
 import party.morino.mineauth.core.repository.RevokedGrantRepository
 import party.morino.mineauth.core.repository.RevokedTokenError
 import party.morino.mineauth.core.repository.RevokedTokenRepository
@@ -147,6 +148,13 @@ object TokenRouter: KoinComponent {
                             call.respondOAuthError(failure.errorCode, failure.message)
                             return@withSpan
                         }
+                    }
+
+                    // プレイヤーが認証情報を変える前に発行されたトークンは、grace期間内でも拒否する
+                    // グラントの確認と同じ理由で、キャッシュの照会より先に確認する
+                    ensureIssuedAfterCredentialChange(verified, clientId).onLeft { failure ->
+                        call.respondOAuthError(failure.errorCode, failure.message)
+                        return@withSpan
                     }
 
                     // RFC 9700 Section 4.14.2: reuse grace period 付きローテーション
@@ -490,6 +498,36 @@ object TokenRouter: KoinComponent {
         )
 
     /**
+     * refresh_tokenグラントで、プレイヤーが認証情報を変える前に発行されたトークンでないことを確認する
+     *
+     * ensureGrantActiveと同じく、読み取りの失敗を失効済みとは扱わずserver_errorで応答する
+     *
+     * @param verified 署名検証済みのリフレッシュトークン
+     * @param clientId 認証済みのクライアントID（ログ用）
+     * @return 有効ならUnit、変更より前に発行されていればinvalid_grant、読み取りの失敗時はserver_error
+     */
+    private suspend fun ensureIssuedAfterCredentialChange(
+        verified: VerifiedRefreshToken,
+        clientId: String
+    ): Either<TokenRotationFailure, Unit> =
+        PlayerCredentialStateRepository.findTokensValidAfter(verified.authorizedData.uniqueId).fold(
+            { error ->
+                get<MineAuth>().logger.severe(
+                    "Failed to read the credential state of a player, answered server_error: client_id=$clientId, grant_id=${verified.authorizedData.grantId}, error=$error"
+                )
+                stateReadFailure().left()
+            },
+            { tokensValidAfter ->
+                // 認証情報を変えたことがなければ対象外
+                if (tokensValidAfter != null && PlayerCredentialStateRepository.isIssuedBeforeChange(verified.issuedAt, tokensValidAfter)) {
+                    invalidRefreshToken().left()
+                } else {
+                    Unit.right()
+                }
+            }
+        )
+
+    /**
      * リフレッシュトークンをローテーションして新しいトークンを発行する
      * レスポンスキャッシュから、tokenIdごとに最初の1リクエストだけが実行する
      *
@@ -616,7 +654,9 @@ object TokenRouter: KoinComponent {
         // 署名検証済みのJWT ID（トークンローテーション時の失効登録に使用）
         val tokenId: String,
         // 署名検証済みの有効期限（失効レコードのクリーンアップ用）
-        val expiresAt: Date
+        val expiresAt: Date,
+        // 署名検証済みの発行時刻（認証情報の変更より前に発行されたかの判定用）
+        val issuedAt: Date?
     )
 
     /**
@@ -666,7 +706,8 @@ object TokenRouter: KoinComponent {
                 grantId = jwt.grantId()
             ),
             tokenId = tokenId,
-            expiresAt = expiresAt
+            expiresAt = expiresAt,
+            issuedAt = jwt.issuedAt
         )
     }
 
