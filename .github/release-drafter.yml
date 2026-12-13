@@ -2,31 +2,39 @@ name-template: 'v$RESOLVED_VERSION'
 tag-template: 'v$RESOLVED_VERSION'
 categories:
   - title: '💥 Breaking Changes'
-    labels:
-      - 'breaking'
+    semver-increment: 'major'
+    when:
+      label: 'breaking'
   - title: '🚀 Features'
-    labels:
-      - 'enhancement'
+    semver-increment: 'minor'
+    when:
+      label: 'enhancement'
   - title: '🐛 Bug Fixes'
-    labels:
-      - 'bug'
+    when:
+      label: 'bug'
   - title: '🔒 Security'
-    labels:
-      - 'security'
+    when:
+      label: 'security'
   - title: '📝 Documentation'
-    labels:
-      - 'document'
+    when:
+      label: 'document'
   - title: '🧰 Maintenance'
-    labels:
-      - 'chore'
-      - 'refactor'
-      - 'test'
+    when:
+      labels:
+        - 'chore'
+        - 'refactor'
+        - 'test'
   - title: '⬆️ Dependencies'
     collapse-after: 3
-    labels:
-      - 'dependencies'
-exclude-labels:
-  - 'skip-changelog'
+    when:
+      label: 'dependencies'
+  # skip-changelogが付いたPRはリリースノートとバージョン計算から除外する
+  - type: 'pre-exclude'
+    when:
+      label: 'skip-changelog'
+  # どのカテゴリにも当てはまらない場合はpatchを上げる
+  - type: 'version-resolver'
+    semver-increment: 'patch'
 # PRタイトル先頭のgitmojiとブランチ名からラベルを付ける
 autolabeler:
   - label: 'breaking'
@@ -61,24 +69,6 @@ autolabeler:
       - '/^(🔧|🔨|👷|💚|🙈|🔥)/'
 change-template: '- $TITLE @$AUTHOR (#$NUMBER)'
 change-title-escapes: '\<*_&' # You can add # and @ to disable mentions, and add ` to disable code blocks.
-# ラベルごとのバージョンの上げ方（複数付いている場合は大きいほうが優先される）
-version-resolver:
-  major:
-    labels:
-      - 'breaking'
-  minor:
-    labels:
-      - 'enhancement'
-  patch:
-    labels:
-      - 'bug'
-      - 'security'
-      - 'document'
-      - 'chore'
-      - 'refactor'
-      - 'test'
-      - 'dependencies'
-  default: patch
 template: |
   ## Changes
 
