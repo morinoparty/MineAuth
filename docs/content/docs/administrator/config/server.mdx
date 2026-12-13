@@ -150,7 +150,7 @@ Use the offset and the JSON path to find the mistake in `config.json`, correct i
 | `realm` | string | Yes | JWT authentication realm name |
 | `privateKeyFile` | string | Yes | Private key file path (relative to generated/) |
 | `keyId` | string | Yes | Key ID (`kid`) of the RS256 signing key (UUID format) |
-| `es256KeyId` | string | Yes | Key ID (`kid`) of the ES256 signing key (UUID format). It must differ from `keyId` |
+| `es256KeyId` | string | Yes | Key ID (`kid`) of the ES256 signing key (UUID format). It must differ from `keyId`, or MineAuth fails to enable (or `/mineauth reload` fails) |
 | `trustedIssuers` | string[] | No | Issuers of other MineAuth servers whose tokens this server also accepts. The servers must share the same signing key |
 | `issuer` | string | No | **Deprecated and ignored.** The issuer is always `server.baseUrl`. A warning is logged at startup if this value differs from `server.baseUrl` |
 
@@ -185,7 +185,7 @@ MineAuth compares `generated/jwks.json` and `generated/certificate.pem` with the
 
 The key files are read only once at startup. `/mineauth reload` keeps signing with the loaded key and logs a warning if the files on disk differ from it, so a restart is required to apply a new key.
 
-The rebuilt JWK Set contains only the new key. Tokens signed with the previous key can no longer be verified, by clients or by MineAuth, so users have to log in again.
+The rebuilt JWK Set contains only the current RS256 and ES256 keys. Tokens signed with a replaced key can no longer be verified, by clients or by MineAuth, so users have to log in again.
 
 ### Changing the Key ID
 

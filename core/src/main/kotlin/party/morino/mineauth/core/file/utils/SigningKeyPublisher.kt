@@ -57,7 +57,7 @@ class SigningKeyPublisher(
      * @param keyId RS256で署名したトークンのヘッダーに入れるkid
      * @param es256PublicKey ES256の検証に使う公開鍵
      * @param es256KeyId ES256で署名したトークンのヘッダーに入れるkid
-     * @return 成功時はRight。秘密鍵と公開鍵が鍵ペアでない場合はエラー
+     * @return 成功時はRight。秘密鍵と公開鍵が鍵ペアでない場合や、kidが重複する場合はエラー
      */
     fun publish(
         privateKey: RSAPrivateKey,
@@ -68,6 +68,8 @@ class SigningKeyPublisher(
     ): Either<ConfigError, Unit> = either {
         // 片方だけ差し替えられていると、どちらのファイルを公開しても署名を検証できない
         ensure(privateKey.modulus == publicKey.modulus) { ConfigError.SigningKeyPairMismatch }
+        // kidが重複したJWK Setを公開しないよう、起動とreloadの時点で止める
+        ensure(keyId != es256KeyId) { ConfigError.DuplicateSigningKeyId }
 
         val jwksJson = readIfExists(jwksFile)
         val issues = listOf(

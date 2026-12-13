@@ -1,6 +1,7 @@
 package party.morino.mineauth.core.file.utils
 
 import arrow.core.getOrElse
+import com.nimbusds.jose.jwk.Curve
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter
 import org.bouncycastle.util.io.pem.PemObject
 import org.koin.core.component.KoinComponent
@@ -16,6 +17,7 @@ import java.security.KeyPairGenerator
 import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.SecureRandom
+import java.security.Signature
 import java.security.interfaces.ECPrivateKey
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPrivateKey
@@ -78,7 +80,7 @@ object KeyUtils : KoinComponent {
      * 差し替えたつもりで古い鍵のまま動き続けることのないよう、再起動が必要なことを管理者へ知らせる。
      * 読み込めないファイルも再起動時に問題になるので同様に警告する（署名には影響しないのでreloadは失敗させない）。
      */
-    private fun warnIfKeyFilesChanged(files: KeyFiles, keysInUse: Pair<PrivateKey, PublicKey>) {
+    private fun warnIfKeyFilesChanged(files: SigningKeyFiles, keysInUse: Pair<PrivateKey, PublicKey>) {
         val keysOnDisk = try {
             loadKeysFromDisk(files)
         } catch (e: IOException) {
@@ -103,7 +105,7 @@ object KeyUtils : KoinComponent {
      *
      * @param files 生成する鍵の種類とファイル名
      */
-    private fun generateKeyPairIfMissing(files: KeyFiles) {
+    private fun generateKeyPairIfMissing(files: SigningKeyFiles) {
         val privateKeyFile = generatedDir.resolve(files.privateKeyFile)
         val publicKeyFile = generatedDir.resolve(files.publicKeyFile)
         if (privateKeyFile.exists() || publicKeyFile.exists()) {
@@ -152,17 +154,41 @@ object KeyUtils : KoinComponent {
     fun getEs256Keys(): Pair<PrivateKey, PublicKey> = cachedEs256Keys
 
     /**
-     * ES256鍵ペアを読み込み、P-256の鍵であることを確認する
+     * ES256鍵ペアを読み込み、P-256の鍵ペアであることを確認する
      * java-jwtのECDSA256は曲線を確認しないため、別の曲線の鍵を置かれてもES256として署名してしまうのを防ぐ
+     * 片方だけ差し替えられた場合も、公開したJWKでID Tokenを検証できなくなるため起動を止める
      */
     private fun loadEs256KeysFromDisk(): Pair<PrivateKey, PublicKey> {
         val keys = loadKeysFromDisk(ES256_KEY_FILES)
         val publicKey = keys.second as ECPublicKey
         val privateKey = keys.first as ECPrivateKey
-        require(publicKey.params.curve.field.fieldSize == P256_FIELD_SIZE && privateKey.params.curve == publicKey.params.curve) {
-            "${ES256_KEY_FILES.privateKeyFile} and ${ES256_KEY_FILES.publicKeyFile} must hold a P-256 key pair"
+        val files = "${ES256_KEY_FILES.privateKeyFile} and ${ES256_KEY_FILES.publicKeyFile}"
+        require(Curve.forECParameterSpec(publicKey.params) == Curve.P_256 && Curve.forECParameterSpec(privateKey.params) == Curve.P_256) {
+            "$files must hold a P-256 key"
         }
+        require(isKeyPair(privateKey, publicKey)) { "$files are not a key pair. Replace both files together" }
         return keys
+    }
+
+    /**
+     * 秘密鍵で署名したデータを公開鍵で検証できるかで、EC鍵ペアの組を確認する
+     *
+     * @param privateKey 秘密鍵
+     * @param publicKey 公開鍵
+     * @return 同じ鍵ペアであればtrue
+     */
+    private fun isKeyPair(privateKey: ECPrivateKey, publicKey: ECPublicKey): Boolean {
+        val probe = "mineauth-es256-key-pair-check".toByteArray()
+        val signature = Signature.getInstance("SHA256withECDSA").run {
+            initSign(privateKey)
+            update(probe)
+            sign()
+        }
+        return Signature.getInstance("SHA256withECDSA").run {
+            initVerify(publicKey)
+            update(probe)
+            verify(signature)
+        }
     }
 
     /**
@@ -170,7 +196,7 @@ object KeyUtils : KoinComponent {
      *
      * @param files 読み込む鍵の種類とファイル名
      */
-    private fun loadKeysFromDisk(files: KeyFiles): Pair<PrivateKey, PublicKey> {
+    private fun loadKeysFromDisk(files: SigningKeyFiles): Pair<PrivateKey, PublicKey> {
         val privateKeyFile = generatedDir.resolve(files.privateKeyFile)
         val publicKeyFile = generatedDir.resolve(files.publicKeyFile)
         val privateKeyContent = privateKeyFile.readText()
@@ -191,31 +217,13 @@ object KeyUtils : KoinComponent {
         return Pair(privateKey, publicKey)
     }
 
-    /**
-     * 鍵ペアの種類と保存先のファイル名
-     *
-     * @property keyAlgorithm JCAの鍵アルゴリズム名（KeyFactory / KeyPairGenerator に渡す）
-     * @property privateKeyFile 秘密鍵のファイル名（generated/ 相対）
-     * @property publicKeyFile 公開鍵のファイル名（generated/ 相対）
-     * @property generator 新しい鍵ペアの生成器を作る関数
-     */
-    private class KeyFiles(
-        val keyAlgorithm: String,
-        val privateKeyFile: String,
-        val publicKeyFile: String,
-        val generator: () -> KeyPairGenerator
-    )
-
     // RS256用のRSA鍵（既存の環境と同じファイル名を使い続ける）
-    private val RSA_KEY_FILES = KeyFiles("RSA", "privateKey.pem", "publicKey.pem") {
+    private val RSA_KEY_FILES = SigningKeyFiles("RSA", "privateKey.pem", "publicKey.pem") {
         KeyPairGenerator.getInstance("RSA").apply { initialize(2048, SecureRandom()) }
     }
 
     // ES256用のEC P-256鍵
-    private val ES256_KEY_FILES = KeyFiles("EC", "es256PrivateKey.pem", "es256PublicKey.pem") {
+    private val ES256_KEY_FILES = SigningKeyFiles("EC", "es256PrivateKey.pem", "es256PublicKey.pem") {
         KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1"), SecureRandom()) }
     }
-
-    // P-256の素体のビット数
-    private const val P256_FIELD_SIZE = 256
 }

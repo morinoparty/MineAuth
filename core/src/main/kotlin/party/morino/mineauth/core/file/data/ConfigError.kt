@@ -29,6 +29,11 @@ sealed class ConfigError(val message: String) {
             "It is used as the OIDC issuer and as the prefix of every endpoint URL"
     )
 
+    // RS256鍵とES256鍵に同じkidを設定した（kidから検証鍵を一意に選べない）
+    data object DuplicateSigningKeyId : ConfigError(
+        "jwt.keyId and jwt.es256KeyId must be different, because clients select the verification key by kid"
+    )
+
     // 秘密鍵と公開鍵が別の鍵ペアのもの（署名を公開鍵で検証できない）
     data object SigningKeyPairMismatch : ConfigError(
         "generated/privateKey.pem and generated/publicKey.pem are not a key pair. " +
