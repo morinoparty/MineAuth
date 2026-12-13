@@ -5,6 +5,8 @@ import arrow.core.right
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import party.morino.mineauth.core.file.data.OtlpExporterConfig
+import party.morino.mineauth.core.file.data.OtlpExporterProtocol
 
 /**
  * OtlpExporterResolverのテスト
@@ -38,5 +40,16 @@ class OtlpExporterResolverTest {
 
         assertEquals("Bearer secret".right(), OtlpExporterResolver.resolveHeaderValue("Bearer \${env:MINEAUTH_OTLP_TOKEN}", env))
         assertEquals(listOf("UNSET_TOKEN").left(), OtlpExporterResolver.resolveHeaderValue("Bearer \${env:UNSET_TOKEN}", env))
+    }
+
+    @Test
+    @DisplayName("Legacy per-signal HTTP entries are merged into one")
+    fun legacyPerSignalHttpEntriesAreMerged() {
+        // 旧形式で/v1/tracesと/v1/metricsを別エントリにした設定は、同じベースURLとして1つにまとめる
+        val traces = OtlpExporterConfig(OtlpExporterProtocol.HTTP, "https://otel.example.com/v1/traces")
+        val metrics = OtlpExporterConfig(OtlpExporterProtocol.HTTP, "https://otel.example.com/v1/metrics")
+        val other = OtlpExporterConfig(OtlpExporterProtocol.HTTP, "https://other.example.com")
+
+        assertEquals(listOf(traces, other), OtlpExporterResolver.distinctHttpExporters(listOf(traces, metrics, other)))
     }
 }

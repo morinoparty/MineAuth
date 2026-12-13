@@ -97,7 +97,21 @@ object TelemetryProvider : KoinComponent {
         }
 
         // ヘッダー値の${env:NAME}を展開した設定に置き換える（トレース・メトリクスの両エクスポーターで共有）
-        val exporters = config.exporters.map { it.copy(headers = resolveHeaders(it.headers)) }
+        val resolvedExporters = config.exporters.map { it.copy(headers = resolveHeaders(it.headers)) }
+
+        // 同じベースURL・ヘッダーのHTTPエクスポーターは二重送信になるため1つにまとめる
+        val exporters = OtlpExporterResolver.distinctHttpExporters(resolvedExporters)
+        if (exporters.size < resolvedExporters.size) {
+            // セキュリティ: ホスト名のみをログに出力（資格情報の漏洩防止）
+            // 完全に同一の設定が並んでいても漏れないよう、残った要素を参照で判定して除外分を求める
+            val mergedHosts = resolvedExporters.filterNot { dropped -> exporters.any { it === dropped } }
+                .map { runCatching { URI(it.endpoint).host }.getOrNull() ?: "unknown" }
+                .distinct()
+            plugin.logger.warning(
+                "Merged HTTP exporters that resolve to the same base URL and headers (${mergedHosts.joinToString()}). " +
+                    "Each HTTP exporter sends both traces and metrics; replace separate '/v1/traces' and '/v1/metrics' entries with one base-URL entry"
+            )
+        }
 
         // リソース属性（サービス名・バージョン・ホスト・Minecraft情報）を設定
         val resource = Resource.getDefault().merge(Resource.create(buildResourceAttributes(config)))

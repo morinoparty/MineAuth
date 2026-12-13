@@ -64,6 +64,7 @@ Each exporter in the `exporters` array supports:
 - `HTTP` uses port `4318`. `endpoint` is the base URL, and MineAuth appends `/v1/traces` for traces and `/v1/metrics` for metrics, the same as `OTEL_EXPORTER_OTLP_ENDPOINT`. For example, `https://otlp-gateway...:4318` sends traces to `https://otlp-gateway...:4318/v1/traces` and metrics to `https://otlp-gateway...:4318/v1/metrics`
 - An `HTTP` endpoint that already ends in `/v1/traces` or `/v1/metrics` still works: MineAuth removes that path, uses the rest as the base URL for both signals, and logs a warning at startup. Update the endpoint to the base URL to remove the warning
 - Any other path in an `HTTP` endpoint is kept as part of the base URL, and the signal path is appended after it (e.g., `https://example.com/otlp` sends traces to `https://example.com/otlp/v1/traces`)
+- Each `HTTP` exporter sends both traces and metrics. If you had separate `/v1/traces` and `/v1/metrics` entries for one collector, replace them with a single base-URL entry. Until then, MineAuth merges `HTTP` exporters that resolve to the same base URL and headers into one, so each signal is sent once, and logs a warning at startup
 
 ### Reading Header Values from Environment Variables
 

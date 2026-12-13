@@ -3,6 +3,8 @@ package party.morino.mineauth.core.web.telemetry
 import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
+import party.morino.mineauth.core.file.data.OtlpExporterConfig
+import party.morino.mineauth.core.file.data.OtlpExporterProtocol
 
 /**
  * OTLPエクスポーター設定の値を解決する純粋関数群
@@ -50,6 +52,19 @@ object OtlpExporterResolver {
             ?: normalized
         return base + signalPath
     }
+
+    /**
+     * 同じ送信先になるHTTPエクスポーターを1つにまとめる
+     * 旧形式で/v1/tracesと/v1/metricsを別エントリにしていた設定は、両方が同じベースURLへ両シグナルを送り二重送信になるため統合する
+     *
+     * @param exporters ヘッダー展開済みのエクスポーター設定
+     * @return ベースURLとヘッダーが同じHTTPエクスポーターを先勝ちで1つにした一覧（gRPCはそのまま）
+     */
+    fun distinctHttpExporters(exporters: List<OtlpExporterConfig>): List<OtlpExporterConfig> =
+        exporters.distinctBy {
+            // HTTPはベースURLとヘッダーで同一判定し、gRPCは個々のエントリを区別したまま残す
+            if (it.protocol == OtlpExporterProtocol.HTTP) httpSignalEndpoint(it.endpoint, "") to it.headers else it
+        }
 
     /**
      * ヘッダー値に含まれる ${env:NAME} を環境変数の値で置き換える
