@@ -23,7 +23,7 @@ data class PlayerActivityResponse(
     val firstPlayed: String?,
     // 最後にログインした日時
     val lastLogin: String?,
-    // 最後にサーバーにいた日時（オンライン中は現在時刻）
+    // 最後にサーバーにいた日時（オンライン中は現在時刻、vanish中は在席を隠すためlastLoginと同じ値）
     // Paperで非推奨となったOfflinePlayer.getLastPlayed()の代替としてgetLastSeen()から取得する
     val lastPlayed: String?,
     // 累計プレイ時間（秒）。Statistic.PLAY_ONE_MINUTE（tick単位）から換算する

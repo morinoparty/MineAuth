@@ -55,13 +55,31 @@ Each exporter in the `exporters` array supports:
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `protocol` | string | `GRPC` | OTLP transport protocol (`GRPC` or `HTTP`) |
-| `endpoint` | string | `http://localhost:4317` | OTLP gRPC endpoint (e.g., Jaeger, Grafana Tempo) |
-| `headers` | object | `{}` | Custom headers for authentication (e.g., `{"Authorization": "Bearer token"}`) |
+| `endpoint` | string | `http://localhost:4317` | OTLP endpoint (e.g., Jaeger, Grafana Tempo). For `HTTP`, the base URL without a signal path |
+| `headers` | object | `{}` | Custom headers for authentication (e.g., `{"Authorization": "Bearer ${env:MINEAUTH_OTLP_TOKEN}"}`). See [Reading Header Values from Environment Variables](#reading-header-values-from-environment-variables) |
 
 #### Protocol Notes
 
 - `GRPC` uses port `4317` and no path (e.g., `https://otlp-gateway...:4317`)
-- `HTTP` uses port `4318` and the SDK does **not** append a path automatically — `endpoint` must include the full signal-specific path: `/v1/traces` for traces (e.g., `https://otlp-gateway...:4318/v1/traces`) and `/v1/metrics` for metrics (e.g., `https://otlp-gateway...:4318/v1/metrics`)
+- `HTTP` uses port `4318`. `endpoint` is the base URL, and MineAuth appends `/v1/traces` for traces and `/v1/metrics` for metrics, the same as `OTEL_EXPORTER_OTLP_ENDPOINT`. For example, `https://otlp-gateway...:4318` sends traces to `https://otlp-gateway...:4318/v1/traces` and metrics to `https://otlp-gateway...:4318/v1/metrics`
+- An `HTTP` endpoint that already ends in `/v1/traces` or `/v1/metrics` still works: MineAuth removes that path, uses the rest as the base URL for both signals, and logs a warning at startup. Update the endpoint to the base URL to remove the warning
+- Any other path in an `HTTP` endpoint is kept as part of the base URL, and the signal path is appended after it (e.g., `https://example.com/otlp` sends traces to `https://example.com/otlp/v1/traces`)
+- Each `HTTP` exporter sends both traces and metrics. If you had separate `/v1/traces` and `/v1/metrics` entries for one collector, replace them with a single base-URL entry. Until then, MineAuth merges `HTTP` exporters that resolve to the same base URL and headers into one, so each signal is sent once, and logs a warning at startup
+
+### Reading Header Values from Environment Variables
+
+A header value can reference an environment variable with `${env:NAME}`. MineAuth replaces the reference with the variable's value when telemetry starts, so the token does not have to be stored in `config.json`.
+
+```json5
+"headers": {
+  "Authorization": "Bearer ${env:MINEAUTH_OTLP_TOKEN}"
+}
+```
+
+- `NAME` may contain letters, digits, and `_`, and must not start with a digit.
+- If a referenced variable is not set, MineAuth does not send that header and logs a warning with the header name and the variable name. The other headers are still sent.
+- Header values are never logged.
+- The variable is read on startup and on `/mineauth reload`. Restart the server process after changing the variable itself, because the environment of a running process does not change.
 
 ### Excluding Paths from Tracing
 
@@ -74,7 +92,7 @@ Endpoints that clients poll frequently can make up most of the exported traces. 
 
 ### Example: Authenticated OTLP/HTTP Gateway
 
-Use this form to send traces to a collector that is only reachable over HTTPS and requires a bearer token, for example from a server outside the collector's network.
+Use this form to send traces and metrics to a collector that is only reachable over HTTPS and requires a bearer token, for example from a server outside the collector's network.
 
 ```json5
 {
@@ -82,15 +100,13 @@ Use this form to send traces to a collector that is only reachable over HTTPS an
     "enabled": true,
     "serviceName": "mineauth",
     "serviceNamespace": "minecraft",
-    // HTTP uses one endpoint for both traces and metrics, so send traces only
-    // and let Prometheus scrape /metrics instead
-    "otlpMetricsEnabled": false,
     "exporters": [
       {
         "protocol": "HTTP",
-        "endpoint": "https://otel.example.com/v1/traces",
+        // Base URL: traces go to /v1/traces and metrics to /v1/metrics
+        "endpoint": "https://otel.example.com",
         "headers": {
-          "Authorization": "Bearer <TOKEN>"
+          "Authorization": "Bearer ${env:MINEAUTH_OTLP_TOKEN}"
         }
       }
     ]
@@ -98,8 +114,8 @@ Use this form to send traces to a collector that is only reachable over HTTPS an
 }
 ```
 
-- Replace `<TOKEN>` with the token issued by the collector. MineAuth does not read the token from an environment variable, so it is stored in `config.json` in plain text. Do not commit `config.json` to version control.
-- Each exporter uses the same `endpoint` for traces and metrics. With `HTTP`, an endpoint ending in `/v1/traces` cannot receive metrics, so keep `otlpMetricsEnabled` set to `false`.
+- Set the `MINEAUTH_OTLP_TOKEN` environment variable of the server process to the token issued by the collector. The token is not stored in `config.json`.
+- Traces and metrics are both sent over this one exporter. Set `otlpMetricsEnabled` to `false` to send traces only.
 - MineAuth does not export logs over OTLP. Collect server logs with a separate agent if you need them in your log backend.
 
 ## Endpoints
@@ -134,7 +150,7 @@ This endpoint provides:
 
 ### Minecraft Server Metrics
 
-The following gauges are collected from the Paper server. They are available both at the `/metrics` endpoint (Prometheus naming, e.g. `minecraft_players_online`) and via OTLP metric export:
+The following gauges are collected from the Paper server when `metricsEnabled` is `true`, or when both `enabled` and `otlpMetricsEnabled` are `true`. They are available at the `/metrics` endpoint (Prometheus naming, e.g. `minecraft_players_online`) and via OTLP metric export, whichever is enabled:
 
 | Metric | Tags | Description |
 |--------|------|-------------|
@@ -153,7 +169,8 @@ Note: per-world gauges are registered for the worlds that exist when the web ser
 When both `enabled` and `otlpMetricsEnabled` are `true`, all metrics (HTTP, JVM, and Minecraft gauges) are also exported via OTLP to the same `exporters` list used for traces, every `metricExportIntervalSeconds` seconds.
 
 - `GRPC` exporters use port `4317`
-- `HTTP` exporters use port `4318`; `endpoint` must include the `/v1/metrics` path explicitly (the SDK does not append it). Note that the same `exporters` list is reused for both traces and metrics, so an `HTTP` endpoint ending in `/v1/traces` will not work for metric export — use `GRPC`, or a separate exporter entry, if you need both signals over HTTP.
+- `HTTP` exporters use port `4318`; metrics are sent to `/v1/metrics` under the base URL in `endpoint`
+- Minecraft gauges are exported even when `metricsEnabled` is `false`
 
 ## OpenTelemetry Tracing
 
@@ -281,6 +298,7 @@ For backends that require authentication:
 - UUID values in span names are automatically masked to prevent player information leakage
 - Only the hostname of the OTLP endpoint is logged (no credentials)
 - Header values are not logged for security reasons
+- Tokens can be read from environment variables with `${env:NAME}` instead of being stored in `config.json`
 
 ## Grafana Integration
 

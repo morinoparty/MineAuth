@@ -39,6 +39,7 @@ import party.morino.mineauth.core.web.router.auth.oauth.OAuthValidation.validate
 import party.morino.mineauth.core.model.GRANT_ID_CLAIM
 import party.morino.mineauth.core.model.TokenLifetimes
 import party.morino.mineauth.core.model.grantId
+import party.morino.mineauth.core.repository.PlayerCredentialStateRepository
 import party.morino.mineauth.core.repository.RevokedGrantRepository
 import party.morino.mineauth.core.repository.RevokedTokenError
 import party.morino.mineauth.core.repository.RevokedTokenRepository
@@ -150,6 +151,13 @@ object TokenRouter: KoinComponent {
                         }
                     }
 
+                    // プレイヤーが認証情報を変える前に発行されたトークンは、grace期間内でも拒否する
+                    // グラントの確認と同じ理由で、キャッシュの照会より先に確認する
+                    ensureIssuedAfterCredentialChange(verified, clientId).onLeft { failure ->
+                        call.respondOAuthError(failure.errorCode, failure.message)
+                        return@withSpan
+                    }
+
                     // RFC 9700 Section 4.14.2: reuse grace period 付きローテーション
                     // 同一リフレッシュトークンでの並行・grace期間内のリクエストには
                     // キャッシュ済みの同一レスポンスを返す（べき等化）
@@ -255,6 +263,13 @@ object TokenRouter: KoinComponent {
 
                     if (!validateCodeVerifier(data.codeChallenge, validCodeVerifier)) {
                         call.respondOAuthError(OAuthErrorCode.INVALID_GRANT, "The code_verifier is invalid")
+                        return@withSpan
+                    }
+
+                    // プレイヤーが認証情報を変える前に発行された認可コードからは、トークンを発行しない
+                    // 交換で発行するトークンのiatは変更より後になり、iatの判定では拒否できないためである
+                    ensureCodeIssuedAfterCredentialChange(data, clientId).onLeft { failure ->
+                        call.respondOAuthError(failure.errorCode, failure.message)
                         return@withSpan
                     }
 
@@ -491,6 +506,67 @@ object TokenRouter: KoinComponent {
         )
 
     /**
+     * refresh_tokenグラントで、プレイヤーが認証情報を変える前に発行されたトークンでないことを確認する
+     *
+     * ensureGrantActiveと同じく、読み取りの失敗を失効済みとは扱わずserver_errorで応答する
+     *
+     * @param verified 署名検証済みのリフレッシュトークン
+     * @param clientId 認証済みのクライアントID（ログ用）
+     * @return 有効ならUnit、変更より前に発行されていればinvalid_grant、読み取りの失敗時はserver_error
+     */
+    private suspend fun ensureIssuedAfterCredentialChange(
+        verified: VerifiedRefreshToken,
+        clientId: String
+    ): Either<TokenRotationFailure, Unit> =
+        PlayerCredentialStateRepository.findTokensValidAfter(verified.authorizedData.uniqueId).fold(
+            { error ->
+                get<MineAuth>().logger.severe(
+                    "Failed to read the credential state of a player, answered server_error: client_id=$clientId, grant_id=${verified.authorizedData.grantId}, error=$error"
+                )
+                stateReadFailure().left()
+            },
+            { tokensValidAfter ->
+                // 認証情報を変えたことがなければ対象外
+                if (tokensValidAfter != null && PlayerCredentialStateRepository.isIssuedBeforeChange(verified.issuedAt, tokensValidAfter)) {
+                    invalidRefreshToken().left()
+                } else {
+                    Unit.right()
+                }
+            }
+        )
+
+    /**
+     * authorization_codeグラントで、プレイヤーが認証情報を変える前に発行された認可コードでないことを確認する
+     *
+     * 認可コードの発行時刻はミリ秒で持っているので、iatのように秒への切り捨ては行わず、変更と同じミリ秒以前を拒否する。
+     * 読み取りに失敗した場合はserver_errorで応答する。認可コードは使用済みになっているので、クライアントは認可からやり直す
+     *
+     * @param data 認可コードに紐づく認可データ
+     * @param clientId 認証済みのクライアントID（ログ用）
+     * @return 有効ならUnit、変更より前に発行されていればinvalid_grant、読み取りの失敗時はserver_error
+     */
+    private suspend fun ensureCodeIssuedAfterCredentialChange(
+        data: AuthorizedData,
+        clientId: String
+    ): Either<TokenRotationFailure, Unit> =
+        PlayerCredentialStateRepository.findTokensValidAfter(data.uniqueId).fold(
+            { error ->
+                get<MineAuth>().logger.severe(
+                    "Failed to read the credential state of a player, answered server_error: client_id=$clientId, error=$error"
+                )
+                TokenRotationFailure(OAuthErrorCode.SERVER_ERROR, "Failed to read the state of the authorization code").left()
+            },
+            { tokensValidAfter ->
+                // 未知のコードと区別できないよう、同じ説明文で拒否する
+                if (tokensValidAfter != null && data.codeIssuedAt <= tokensValidAfter) {
+                    TokenRotationFailure(OAuthErrorCode.INVALID_GRANT, "The authorization code is invalid or expired").left()
+                } else {
+                    Unit.right()
+                }
+            }
+        )
+
+    /**
      * リフレッシュトークンをローテーションして新しいトークンを発行する
      * レスポンスキャッシュから、tokenIdごとに最初の1リクエストだけが実行する
      *
@@ -617,7 +693,9 @@ object TokenRouter: KoinComponent {
         // 署名検証済みのJWT ID（トークンローテーション時の失効登録に使用）
         val tokenId: String,
         // 署名検証済みの有効期限（失効レコードのクリーンアップ用）
-        val expiresAt: Date
+        val expiresAt: Date,
+        // 署名検証済みの発行時刻（認証情報の変更より前に発行されたかの判定用）
+        val issuedAt: Date?
     )
 
     /**
@@ -667,7 +745,8 @@ object TokenRouter: KoinComponent {
                 grantId = jwt.grantId()
             ),
             tokenId = tokenId,
-            expiresAt = expiresAt
+            expiresAt = expiresAt,
+            issuedAt = jwt.issuedAt
         )
     }
 

@@ -92,7 +92,7 @@ With MySQL, every server that uses the same database shares passkeys and registr
 
 The `login_approvals` table of earlier versions, which held short-lived codes for approving a sign-in in game, is no longer used. MineAuth drops it at startup.
 
-Removing a passkey with `/ma passkey remove` or `/ma passkey reset` also removes the player from every browser that remembers the player. See [Remembered Accounts](/docs/administrator/config/session#removing-passkeys).
+Removing a passkey with `/ma passkey remove` or `/ma passkey reset` also removes the player from every browser that remembers the player. See [Remembered Accounts](/docs/administrator/config/session#removing-passkeys). It also stops every access token and refresh token the player received before the removal. The time of the removal is kept in the `player_credential_state` table. See [Credential Changes](/docs/developer/oauth/refresh-token-rotation#credential-changes).
 
 ## Upgrading from Player Passwords
 

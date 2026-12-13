@@ -22,5 +22,8 @@ enum class TokenStateFailure(val authResult: String) {
     REVOKED("revoked"),
 
     // トークンの属するグラントが失効済み、または失効していないことを確認できない
-    GRANT_REVOKED("grant_revoked")
+    GRANT_REVOKED("grant_revoked"),
+
+    // プレイヤーが認証情報を変える前に発行されたトークンである、またはそうでないことを確認できない
+    CREDENTIALS_CHANGED("credentials_changed")
 }

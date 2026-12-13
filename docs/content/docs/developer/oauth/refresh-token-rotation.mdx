@@ -29,10 +29,11 @@ Each successful refresh request performs the following steps:
 
 1. The refresh token's signature, expiration, and client binding are verified
 2. The token's grant is checked. A token of a revoked grant is rejected with `invalid_grant`
-3. The token itself is checked. A refresh token that was already rotated or revoked is rejected with `invalid_grant` (see [Reuse Detection](#reuse-detection))
-4. A new access token and a new refresh token are signed in the same grant
-5. The old refresh token is added to the revocation list. If another request added it first, for example a concurrent rotation on another server or a call to the [revocation endpoint](/docs/developer/oauth/revoke), the signed tokens are discarded and the request is rejected with `invalid_grant`
-6. The new tokens are returned
+3. The token's player is checked. A token issued before the player last removed a passkey is rejected with `invalid_grant` (see [Credential Changes](#credential-changes))
+4. The token itself is checked. A refresh token that was already rotated or revoked is rejected with `invalid_grant` (see [Reuse Detection](#reuse-detection))
+5. A new access token and a new refresh token are signed in the same grant
+6. The old refresh token is added to the revocation list. If another request added it first, for example a concurrent rotation on another server or a call to the [revocation endpoint](/docs/developer/oauth/revoke), the signed tokens are discarded and the request is rejected with `invalid_grant`
+7. The new tokens are returned
 
 The old refresh token is recorded as used only after the new tokens have been signed. A request that fails before that step, for example because a token could not be signed, leaves the old refresh token unused, so the client can retry with it. A response lost after that step is covered by the [reuse grace period](#reuse-grace-period).
 
@@ -40,7 +41,7 @@ Clients must always store the refresh token returned in the latest response and 
 
 ### Server Errors
 
-If the server cannot read the state of the grant or of the presented token, or cannot record the old token, it answers `server_error` with HTTP status 500 and revokes nothing. `invalid_grant` would tell the client that its refresh token is no longer valid, so it is never returned for a database failure. A client that receives `server_error` should keep its refresh token and retry later.
+If the server cannot read the state of the grant, of the player, or of the presented token, or cannot record the old token, it answers `server_error` with HTTP status 500 and revokes nothing. `invalid_grant` would tell the client that its refresh token is no longer valid, so it is never returned for a database failure. A client that receives `server_error` should keep its refresh token and retry later.
 
 Once a request has recorded the old token as used, it reads nothing more from the database and returns the new tokens, so a database failure never leaves the client with a used refresh token and no successor.
 
@@ -105,6 +106,21 @@ Reuse within the grace period is not treated as misuse and revokes nothing. The 
 Tokens revoked through the [revocation endpoint](/docs/developer/oauth/revoke) are not eligible for the grace period. Revoking a refresh token removes its cached response and revokes its grant, so after refresh token `R1` is rotated into `R2`, revoking either of them makes the next request with `R1` fail with `invalid_grant`, even within the 60 seconds.
 
 A revocation can also arrive while the same token is being rotated. If the revocation is recorded before the rotation records the old token as used, the rotation is rejected with `invalid_grant` and its new tokens are never returned.
+
+## Credential Changes
+
+When a player removes a passkey with `/ma passkey remove` or `/ma passkey reset confirm`, MineAuth records the time of the removal for that player in the same database transaction. From then on, every access token and refresh token of that player issued before the removal is rejected, across all clients and grants:
+
+- The token endpoint rejects such a refresh token with `invalid_grant`, even within the [grace period](#reuse-grace-period)
+- The token endpoint rejects an authorization code issued before the removal with `invalid_grant`, the same response as for an unknown code, so it cannot be exchanged for new tokens
+- Bearer authentication rejects such an access token
+- The [introspection endpoint](/docs/developer/oauth/introspect) reports such a token as `active: false`
+
+A token's issue time is taken from its `iat` claim, which has a precision of one second. A token issued in the same second as the removal cannot be ordered against it, so it is treated as issued before the removal and rejected. A player who signs in again within that second has to sign in once more.
+
+Rotation does not escape this check. Every rotation checks the presented refresh token, so a token held at the time of the removal can no longer be exchanged for a newer one.
+
+The player has to authorize the client again. Revoked grants are not recorded for this, so the time is kept per player and never expires.
 
 ## Authorization Code Replay
 

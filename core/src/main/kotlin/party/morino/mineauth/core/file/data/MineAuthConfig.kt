@@ -169,9 +169,11 @@ data class OtlpExporterConfig(
     val protocol: OtlpExporterProtocol = OtlpExporterProtocol.GRPC,
 
     // OTLPエンドポイント（例: http://localhost:4317）
+    // HTTPではベースURLとして扱い、/v1/tracesと/v1/metricsを付与して送信する
     val endpoint: String = "http://localhost:4317",
 
     // 認証用ヘッダー（例: Authorization -> Bearer xxx）
+    // 値の${env:NAME}は起動時に環境変数の値へ置き換える
     val headers: Map<String, String> = emptyMap()
 )
 

@@ -32,7 +32,8 @@ object DatabaseMigrator {
         BrowserSessionAccounts,
         PasskeyUsers,
         PasskeyCredentials,
-        PasskeyEnrollmentTokens
+        PasskeyEnrollmentTokens,
+        PlayerCredentialStates
     )
 
     // 機能の廃止で不要になったテーブル
