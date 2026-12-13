@@ -87,13 +87,30 @@ object TelemetryProvider : KoinComponent {
             }
             plugin.logger.info("Initializing OpenTelemetry ${exporter.protocol} exporter for: $endpointHost")
 
-            // HTTPプロトコルではSDKがパスを自動付与しないため、シグナル別のフルパスを含める必要がある
-            if (exporter.protocol == OtlpExporterProtocol.HTTP &&
-                !exporter.endpoint.contains("/v1/traces") &&
-                !exporter.endpoint.contains("/v1/metrics")
-            ) {
-                plugin.logger.warning("HTTP endpoint does not include a signal path (e.g. '/v1/traces') - the SDK does not append it automatically, exports will likely 404")
+            // HTTPのendpointはベースURLとして扱う。旧形式のシグナル別パス付き設定は互換のため受け付けるが警告する
+            if (exporter.protocol == OtlpExporterProtocol.HTTP && OtlpExporterResolver.hasSignalPath(exporter.endpoint)) {
+                plugin.logger.warning(
+                    "HTTP endpoint ends with a signal path ('${OtlpExporterResolver.TRACES_PATH}' or '${OtlpExporterResolver.METRICS_PATH}'). " +
+                        "It is treated as the base URL with that path removed; set the base URL (e.g. https://collector:4318) instead"
+                )
             }
+        }
+
+        // ヘッダー値の${env:NAME}を展開した設定に置き換える（トレース・メトリクスの両エクスポーターで共有）
+        val resolvedExporters = config.exporters.map { it.copy(headers = resolveHeaders(it.headers)) }
+
+        // 同じベースURL・ヘッダーのHTTPエクスポーターは二重送信になるため1つにまとめる
+        val exporters = OtlpExporterResolver.distinctHttpExporters(resolvedExporters)
+        if (exporters.size < resolvedExporters.size) {
+            // セキュリティ: ホスト名のみをログに出力（資格情報の漏洩防止）
+            // 完全に同一の設定が並んでいても漏れないよう、残った要素を参照で判定して除外分を求める
+            val mergedHosts = resolvedExporters.filterNot { dropped -> exporters.any { it === dropped } }
+                .map { runCatching { URI(it.endpoint).host }.getOrNull() ?: "unknown" }
+                .distinct()
+            plugin.logger.warning(
+                "Merged HTTP exporters that resolve to the same base URL and headers (${mergedHosts.joinToString()}). " +
+                    "Each HTTP exporter sends both traces and metrics; replace separate '/v1/traces' and '/v1/metrics' entries with one base-URL entry"
+            )
         }
 
         // リソース属性（サービス名・バージョン・ホスト・Minecraft情報）を設定
@@ -110,7 +127,7 @@ object TelemetryProvider : KoinComponent {
             .setSampler(PathExcludingSampler(config.tracingExcludedPaths, Sampler.parentBased(Sampler.alwaysOn())))
 
         // 各エクスポーターを追加（複数バックエンドへの送信をサポート）
-        config.exporters.forEach { exporterConfig ->
+        exporters.forEach { exporterConfig ->
             val spanExporter = createSpanExporter(exporterConfig)
             tracerProviderBuilder.addSpanProcessor(BatchSpanProcessor.builder(spanExporter).build())
         }
@@ -129,7 +146,7 @@ object TelemetryProvider : KoinComponent {
             val meterProviderBuilder = SdkMeterProvider.builder().setResource(resource)
 
             // 各エクスポーターに対して定期エクスポート用のMetricReaderを登録
-            config.exporters.forEach { exporterConfig ->
+            exporters.forEach { exporterConfig ->
                 val metricReader = PeriodicMetricReader.builder(createMetricExporter(exporterConfig))
                     .setInterval(Duration.ofSeconds(config.metricExportIntervalSeconds))
                     .build()
@@ -243,12 +260,9 @@ object TelemetryProvider : KoinComponent {
             }
             OtlpExporterProtocol.HTTP -> {
                 // HTTPエクスポーターを構築
-                // 注意: OtlpHttpSpanExporterはパスを自動付与しないため、
-                // config.endpointにシグナル別のフルパス（例: /v1/traces）を含める必要がある
-                val normalizedEndpoint = config.endpoint.removeSuffix("/")
-
+                // OtlpHttpSpanExporterはパスを自動付与しないため、ベースURLに/v1/tracesを付与して渡す
                 val builder = OtlpHttpSpanExporter.builder()
-                    .setEndpoint(normalizedEndpoint)
+                    .setEndpoint(OtlpExporterResolver.httpSignalEndpoint(config.endpoint, OtlpExporterResolver.TRACES_PATH))
                     .setTimeout(java.time.Duration.ofSeconds(30)) // タイムアウトを30秒に設定
 
                 // ヘッダーを設定（認証用など）
@@ -286,12 +300,9 @@ object TelemetryProvider : KoinComponent {
             }
             OtlpExporterProtocol.HTTP -> {
                 // HTTPエクスポーターを構築
-                // 注意: OtlpHttpMetricExporterはパスを自動付与しないため、
-                // config.endpointにシグナル別のフルパス（例: /v1/metrics）を含める必要がある
-                val normalizedEndpoint = config.endpoint.removeSuffix("/")
-
+                // OtlpHttpMetricExporterはパスを自動付与しないため、ベースURLに/v1/metricsを付与して渡す
                 val builder = OtlpHttpMetricExporter.builder()
-                    .setEndpoint(normalizedEndpoint)
+                    .setEndpoint(OtlpExporterResolver.httpSignalEndpoint(config.endpoint, OtlpExporterResolver.METRICS_PATH))
                     .setTimeout(Duration.ofSeconds(30)) // タイムアウトを30秒に設定
 
                 // ヘッダーを設定（認証用など）
@@ -303,6 +314,25 @@ object TelemetryProvider : KoinComponent {
             }
         }
     }
+
+    /**
+     * ヘッダー値の環境変数参照を展開する
+     * 未設定の変数を参照するヘッダーは、不完全な資格情報を送らないよう送信対象から外して警告する
+     *
+     * @param headers 設定されたヘッダー
+     * @return 展開済みのヘッダー
+     */
+    private fun resolveHeaders(headers: Map<String, String>): Map<String, String> =
+        headers.mapNotNull { (key, value) ->
+            OtlpExporterResolver.resolveHeaderValue(value, System::getenv).fold(
+                { missing ->
+                    // セキュリティ: ヘッダー値は出力せず、ヘッダー名と変数名のみをログに出す
+                    plugin.logger.warning("OTLP header '$key' is skipped because environment variable(s) are not set: ${missing.joinToString()}")
+                    null
+                },
+                { resolved -> key to resolved }
+            )
+        }.toMap()
 
     /**
      * シャットダウン処理
