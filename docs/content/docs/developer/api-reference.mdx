@@ -43,7 +43,7 @@ The OpenAPI specification documents the following endpoint categories:
 | **Commons** | Server information endpoints (players, plugins) |
 | **Plugins** | Dynamically registered addon endpoints |
 
-`GET /api/v1/commons/server/players` returns online players only. Players hidden by a vanish plugin (any plugin that sets the `vanished` player metadata, such as EssentialsX, SuperVanish or PremiumVanish) are excluded. For the same reason, `GET /api/v1/plugins/mineauth/players/{player}` reports `"online": false` for vanished players.
+`GET /api/v1/commons/server/players` returns online players only. Players hidden by a vanish plugin (any plugin that sets the `vanished` player metadata, such as EssentialsX, SuperVanish or PremiumVanish) are excluded. For the same reason, `GET /api/v1/plugins/mineauth/players/{player}` reports `"online": false` for vanished players and returns their `lastLogin` as `lastPlayed`, because Paper's `getLastSeen()` returns the current time while a player is online. This hides that the player is online right now, but the endpoint does not fully conceal presence: `lastLogin` still updates when a vanished player joins, and `playtimeSeconds` keeps increasing while they are online.
 
 ## OpenAPI Specification
 
@@ -141,7 +141,7 @@ Some player information does not depend on any third-party plugin, so MineAuth c
 }
 ```
 
-All timestamps are ISO-8601 strings in UTC. `firstPlayed`, `lastLogin` and `lastPlayed` are `null` when the server has no record of them. `lastPlayed` is the moment the player was last seen on the server (it reflects the current time while the player is online) and is read from Paper's `OfflinePlayer#getLastSeen()`, because the legacy `getLastPlayed()` is deprecated with ambiguous semantics. `playtimeSeconds` is derived from the `PLAY_ONE_MINUTE` statistic, which Minecraft records in ticks. A player who has never joined the server returns `404 Not Found`.
+All timestamps are ISO-8601 strings in UTC. `firstPlayed`, `lastLogin` and `lastPlayed` are `null` when the server has no record of them. `lastPlayed` is the moment the player was last seen on the server (it reflects the current time while the player is online; for vanished players it is the same as `lastLogin`) and is read from Paper's `OfflinePlayer#getLastSeen()`, because the legacy `getLastPlayed()` is deprecated with ambiguous semantics. `playtimeSeconds` is derived from the `PLAY_ONE_MINUTE` statistic, which Minecraft records in ticks. A player who has never joined the server returns `404 Not Found`.
 
 ### Runtime Discovery via availableIntegrations
 

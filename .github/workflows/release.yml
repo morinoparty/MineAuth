@@ -10,18 +10,27 @@ on:
     types: [ opened, reopened, synchronize, edited ]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
+  # masterへのpushではドラフトリリースの更新だけを行う
   release-drafter:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
     steps:
       - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
         with:
           publish: false
-          # PRではラベル付けだけを行い、masterへのpushではドラフトの更新だけを行う
-          disable-releaser: ${{ github.event_name == 'pull_request' }}
-          disable-autolabeler: ${{ github.event_name == 'push' }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # PRではラベル付けだけを行う（v7でautolabelerは別アクションに分離された）
+  autolabeler:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: release-drafter/release-drafter/autolabeler@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
