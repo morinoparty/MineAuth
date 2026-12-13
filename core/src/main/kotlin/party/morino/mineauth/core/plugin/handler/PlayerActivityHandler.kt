@@ -42,12 +42,14 @@ class PlayerActivityHandler {
             if (!player.isOnline && !player.hasPlayedBefore()) {
                 throw HttpError(HttpStatus.NOT_FOUND, "Player has never joined this server")
             }
+            // vanish中のプレイヤーはオフラインとして扱い、在席を外部に漏らさない
+            val vanished = player.player?.isVanished() == true
             ActivitySnapshot(
-                // vanish中のプレイヤーはオフラインとして扱い、在席を外部に漏らさない
-                online = player.player?.takeUnless { it.isVanished() } != null,
+                online = player.player != null && !vanished,
                 firstPlayed = player.firstPlayed,
                 lastLogin = player.lastLogin,
-                lastSeen = player.lastSeen,
+                // getLastSeen()はオンライン中は現在時刻を返すため、vanish中は在席が漏れない値に差し替える
+                lastSeen = lastSeenForPublic(vanished, player.lastLogin, player.lastSeen),
                 // PLAY_ONE_MINUTEは名前に反してtick単位で記録されている
                 playtimeTicks = player.getStatistic(Statistic.PLAY_ONE_MINUTE),
             )
@@ -86,5 +88,20 @@ class PlayerActivityHandler {
          */
         internal fun Long.toIsoOrNull(): String? =
             if (this <= 0L) null else Instant.ofEpochMilli(this).toString()
+
+        /**
+         * 公開してよい「最後にサーバーにいた日時」を選ぶ
+         *
+         * PaperのgetLastSeen()はオンライン中は常に現在時刻を返すため、そのまま返すとvanish中の在席が分かってしまう。
+         * オンライン中は前回セッションの最終確認日時をAPIから取得できないため、
+         * vanish中は現在時刻にならないgetLastLogin()（今回のログイン日時）で代用する。
+         *
+         * @param vanished vanish中かどうか
+         * @param lastLogin OfflinePlayer.getLastLogin()の値
+         * @param lastSeen OfflinePlayer.getLastSeen()の値
+         * @return 外部に返すエポックミリ秒
+         */
+        internal fun lastSeenForPublic(vanished: Boolean, lastLogin: Long, lastSeen: Long): Long =
+            if (vanished) lastLogin else lastSeen
     }
 }

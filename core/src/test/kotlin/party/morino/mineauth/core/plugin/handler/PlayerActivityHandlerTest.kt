@@ -2,6 +2,7 @@ package party.morino.mineauth.core.plugin.handler
 
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import party.morino.mineauth.core.plugin.handler.PlayerActivityHandler.Companion.lastSeenForPublic
 import party.morino.mineauth.core.plugin.handler.PlayerActivityHandler.Companion.toIsoOrNull
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -22,5 +23,17 @@ class PlayerActivityHandlerTest {
     @DisplayName("Returns null for zero (never played)")
     fun returnsNullForZero() {
         assertNull(0L.toIsoOrNull())
+    }
+
+    @Test
+    @DisplayName("Uses lastSeen for visible players")
+    fun usesLastSeenForVisiblePlayers() {
+        assertEquals(2_000L, lastSeenForPublic(vanished = false, lastLogin = 1_000L, lastSeen = 2_000L))
+    }
+
+    @Test
+    @DisplayName("Uses lastLogin for vanished players to hide presence")
+    fun usesLastLoginForVanishedPlayers() {
+        assertEquals(1_000L, lastSeenForPublic(vanished = true, lastLogin = 1_000L, lastSeen = 2_000L))
     }
 }
