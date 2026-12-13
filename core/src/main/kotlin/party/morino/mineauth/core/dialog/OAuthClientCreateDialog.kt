@@ -9,9 +9,11 @@ import io.papermc.paper.registry.data.dialog.input.DialogInput
 import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput
 import io.papermc.paper.registry.data.dialog.input.TextDialogInput
 import io.papermc.paper.registry.data.dialog.type.DialogType
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickCallback
 import org.bukkit.entity.Player
 import party.morino.mineauth.core.i18n.Translations.translate
+import party.morino.mineauth.core.model.SigningAlgorithm
 
 /**
  * OAuthクライアント作成ダイアログ
@@ -24,6 +26,7 @@ object OAuthClientCreateDialog {
     private const val KEY_CLIENT_TYPE = "client_type"
     private const val KEY_REDIRECT_URI = "redirect_uri"
     private const val KEY_INTROSPECTION_ALLOWED = "introspection_allowed"
+    private const val KEY_ID_TOKEN_ALG = "id_token_signed_response_alg"
 
     // 入力フィールドの幅
     private const val INPUT_WIDTH_NAME = 300
@@ -111,7 +114,21 @@ object OAuthClientCreateDialog {
                 .initial("http://localhost:8080/callback")
                 .maxLength(MAX_LENGTH_URI)
                 .multiline(TextDialogInput.MultilineOptions.create(MAX_LINES_URI, HEIGHT_URI))
-                .build()
+                .build(),
+
+            // ID Tokenの署名アルゴリズム（単一選択、既定はRPとの互換性が高いRS256）
+            // アルゴリズム名は翻訳しないため、選択肢の表示にはそのまま使う
+            DialogInput.singleOption(
+                KEY_ID_TOKEN_ALG,
+                player.translate("mineauth.dialog.oauth_client_create.input.id_token_alg"),
+                SigningAlgorithm.entries.map { algorithm ->
+                    SingleOptionDialogInput.OptionEntry.create(
+                        algorithm.name,
+                        Component.text(algorithm.name),
+                        algorithm == SigningAlgorithm.DEFAULT
+                    )
+                }
+            ).width(INPUT_WIDTH_TYPE).build()
         )
 
         // 許可する権限を持たないプレイヤーには選択肢を見せない（応答に含まれていてもハンドラーが拒否する）
@@ -141,6 +158,7 @@ object OAuthClientCreateDialog {
                         val clientType = view.getText(KEY_CLIENT_TYPE)
                         val redirectUris = view.getText(KEY_REDIRECT_URI)
                         val introspectionAllowed = view.getBoolean(KEY_INTROSPECTION_ALLOWED)
+                        val idTokenSignedResponseAlg = view.getText(KEY_ID_TOKEN_ALG)
 
                         // 非同期で作成処理を実行
                         OAuthClientCreateHandler.handleCreate(
@@ -148,7 +166,8 @@ object OAuthClientCreateDialog {
                             clientName ?: "",
                             clientType ?: "public",
                             redirectUris ?: "",
-                            introspectionAllowed ?: false
+                            introspectionAllowed ?: false,
+                            idTokenSignedResponseAlg ?: SigningAlgorithm.DEFAULT.name
                         )
                     },
                     ClickCallback.Options.builder()

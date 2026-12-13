@@ -22,7 +22,7 @@ GET /.well-known/openid-configuration
   "jwks_uri": "https://api.example.com/.well-known/jwks.json",
   "response_types_supported": ["code"],
   "subject_types_supported": ["public"],
-  "id_token_signing_alg_values_supported": ["RS256"],
+  "id_token_signing_alg_values_supported": ["RS256", "ES256"],
   "scopes_supported": ["openid", "profile", "plugin", "offline_access", "email", "roles"],
   "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "none"],
   "claims_supported": [
@@ -71,7 +71,7 @@ The `roles` scope and its claim are backed by [LuckPerms](https://luckperms.net/
 | `jwks_uri` | JWK Set URL (public key location) |
 | `response_types_supported` | Supported response types |
 | `subject_types_supported` | Supported subject types |
-| `id_token_signing_alg_values_supported` | ID token signing algorithm |
+| `id_token_signing_alg_values_supported` | ID token signing algorithms, built from the configured signing keys. RS256 is always first and is the default. A client receives ID tokens signed with the algorithm registered as its `id_token_signed_response_alg`. See [ID Token Signing Algorithm](#id-token-signing-algorithm) |
 | `scopes_supported` | Supported scopes. `plugin` and `offline_access` are always included. `email` is included only when `server.emailFormat` is set, and `roles` only when LuckPerms is installed. |
 | `token_endpoint_auth_methods_supported` | Token endpoint authentication methods |
 | `claims_supported` | Supported claims. `amr` is the authentication method of the ID Token (RFC 8176), such as `["swk", "user"]` for a passkey. See [amr](./authorization#amr) |
@@ -104,6 +104,20 @@ The Discovery document is then available at `https://api.example.com/main/.well-
 
 The same value is used as the `iss` claim of ID tokens and access tokens, so clients that check the issuer can verify tokens.
 See [Server Settings](/docs/administrator/config/server) for running multiple servers.
+
+## ID Token Signing Algorithm
+
+MineAuth signs ID tokens with RS256 or ES256, chosen per client as its `id_token_signed_response_alg`. New and existing clients use RS256, which every OpenID Connect client supports. At the first start after upgrading, MineAuth adds the `id_token_signed_response_alg` column to the `oauth_clients` table and fills it with `RS256`, so the database user must be allowed to alter the table.
+
+To change the algorithm of a client, choose it in the creation dialog (`/ma client create`) or run:
+
+```
+/mineauth client id-token-alg <clientId> <RS256|ES256>
+```
+
+This requires the `mineauth.client.id_token_alg` permission, and `/ma client info <clientId>` shows the current value. The change applies to the next token response. Make sure the client accepts the algorithm before you switch it, because a client that expects RS256 rejects ES256 ID tokens.
+
+Each ID token carries the `kid` of the key that signed it, and the JWK Set at `jwks_uri` publishes every key with its `kid`, `alg`, and `use` (`sig`). Clients should select the verification key by `kid`. Access tokens, refresh tokens, and service account tokens are always signed with RS256.
 
 ## Related Endpoints
 

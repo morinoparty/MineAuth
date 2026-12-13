@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonContentPolymorphicSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonObject
 import org.koin.core.component.KoinComponent
+import party.morino.mineauth.core.model.SigningAlgorithm
 import party.morino.mineauth.core.repository.ClientType
 import party.morino.mineauth.core.repository.OAuthClientError
 import party.morino.mineauth.core.repository.OAuthClientRepository
@@ -30,6 +31,8 @@ sealed class ClientData : KoinComponent {
     abstract val clientName: String
     // 登録済みのリダイレクトURI（いずれかに一致すれば認可を許可する）
     abstract val redirectUris: List<String>
+    // ID Tokenの署名アルゴリズム（OIDC Dynamic Client Registration の id_token_signed_response_alg）
+    abstract val idTokenSignedResponseAlg: SigningAlgorithm
 
     /**
      * Publicクライアント（シークレットなし）
@@ -38,7 +41,8 @@ sealed class ClientData : KoinComponent {
     data class PublicClientData(
         override val clientId: String,
         override val clientName: String,
-        override val redirectUris: List<String>
+        override val redirectUris: List<String>,
+        override val idTokenSignedResponseAlg: SigningAlgorithm = SigningAlgorithm.DEFAULT
     ) : ClientData()
 
     /**
@@ -53,7 +57,8 @@ sealed class ClientData : KoinComponent {
         override val clientName: String,
         override val redirectUris: List<String>,
         val hashedClientSecret: String,
-        val introspectionAllowed: Boolean = false
+        val introspectionAllowed: Boolean = false,
+        override val idTokenSignedResponseAlg: SigningAlgorithm = SigningAlgorithm.DEFAULT
     ) : ClientData() {
         /**
          * クライアントシークレットを検証する
@@ -112,7 +117,8 @@ sealed class ClientData : KoinComponent {
                     ClientType.PUBLIC -> PublicClientData(
                         clientId = client.clientId,
                         clientName = client.clientName,
-                        redirectUris = client.redirectUris
+                        redirectUris = client.redirectUris,
+                        idTokenSignedResponseAlg = client.idTokenSignedResponseAlg
                     )
 
                     ClientType.CONFIDENTIAL -> {
@@ -124,7 +130,8 @@ sealed class ClientData : KoinComponent {
                                 clientName = client.clientName,
                                 redirectUris = client.redirectUris,
                                 hashedClientSecret = secretHash,
-                                introspectionAllowed = client.introspectionAllowed
+                                introspectionAllowed = client.introspectionAllowed,
+                                idTokenSignedResponseAlg = client.idTokenSignedResponseAlg
                             )
                         }
                     }
@@ -160,7 +167,8 @@ sealed class ClientData : KoinComponent {
                     clientName = client.clientName,
                     redirectUris = client.redirectUris,
                     hashedClientSecret = "", // 検証後は不要
-                    introspectionAllowed = client.introspectionAllowed
+                    introspectionAllowed = client.introspectionAllowed,
+                    idTokenSignedResponseAlg = client.idTokenSignedResponseAlg
                 )
             }
         }

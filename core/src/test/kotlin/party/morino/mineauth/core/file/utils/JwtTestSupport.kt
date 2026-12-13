@@ -3,13 +3,19 @@ package party.morino.mineauth.core.file.utils
 import com.auth0.jwt.JWT
 import com.auth0.jwt.JWTCreator
 import com.auth0.jwt.algorithms.Algorithm
+import party.morino.mineauth.core.model.SigningAlgorithm
 import party.morino.mineauth.core.model.TokenKind
+import java.security.KeyPair
 import java.security.KeyPairGenerator
+import java.security.interfaces.ECPrivateKey
+import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.time.Duration
+import java.security.spec.ECGenParameterSpec
 import java.time.Instant
 import java.util.Date
+import java.util.UUID
 
 /**
  * JWTを扱うテスト用のヘルパー
@@ -20,10 +26,33 @@ import java.util.Date
 internal object JwtTestSupport {
     const val ISSUER = "https://issuer.test"
 
-    // RSA鍵の生成は遅いため、テスト全体で1つを共有する
-    val algorithm: Algorithm by lazy { newAlgorithm() }
+    // RSA鍵の生成は遅いため、テスト全体で1つを共有する（公開鍵はJWK Setの生成にも使う）
+    val rsaKeyPair: KeyPair by lazy { KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair() }
 
-    val verifiers: TokenVerifiers by lazy { TokenVerifiers(algorithm, listOf(ISSUER)) }
+    val algorithm: Algorithm by lazy {
+        Algorithm.RSA256(rsaKeyPair.public as RSAPublicKey, rsaKeyPair.private as RSAPrivateKey)
+    }
+
+    // ES256の鍵ペア（公開鍵はJWK Setの生成にも使う）
+    val es256KeyPair: KeyPair by lazy {
+        KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+    }
+
+    val es256Algorithm: Algorithm by lazy {
+        Algorithm.ECDSA256(es256KeyPair.public as ECPublicKey, es256KeyPair.private as ECPrivateKey)
+    }
+
+    // 本番と同じくRS256とES256の鍵を1つずつ持つ
+    val signingKeys: SigningKeys by lazy {
+        SigningKeys(
+            listOf(
+                SigningKey(SigningAlgorithm.RS256, UUID.randomUUID().toString(), algorithm),
+                SigningKey(SigningAlgorithm.ES256, UUID.randomUUID().toString(), es256Algorithm)
+            )
+        )
+    }
+
+    val verifiers: TokenVerifiers by lazy { TokenVerifiers(signingKeys, listOf(ISSUER)) }
 
     /**
      * 別の鍵を持つアルゴリズムを生成する

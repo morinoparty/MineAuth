@@ -6,7 +6,11 @@ import com.auth0.jwt.algorithms.Algorithm
 import com.auth0.jwt.interfaces.JWTVerifier
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
+import party.morino.mineauth.core.file.data.JWTConfigData
+import party.morino.mineauth.core.model.SigningAlgorithm
 import party.morino.mineauth.core.model.TokenKind
+import java.security.interfaces.ECPrivateKey
+import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 
@@ -20,7 +24,7 @@ object JwtProvider : KoinComponent {
 
     /**
      * RSA256署名アルゴリズム（キャッシュ済み鍵ペアから構築）
-     * トークン発行時の署名と検証の両方で使用する
+     * アクセス・リフレッシュ・サービストークンはサーバー全体でこの鍵だけを使う
      */
     val algorithm: Algorithm by lazy {
         val keys = KeyUtils.getKeys()
@@ -29,6 +33,33 @@ object JwtProvider : KoinComponent {
             keys.first as RSAPrivateKey
         )
     }
+
+    /**
+     * ES256署名アルゴリズム（キャッシュ済みのEC P-256鍵ペアから構築）
+     * ES256を選んだクライアントのID Tokenにだけ使う
+     */
+    val es256Algorithm: Algorithm by lazy {
+        val keys = KeyUtils.getEs256Keys()
+        Algorithm.ECDSA256(
+            keys.second as ECPublicKey,
+            keys.first as ECPrivateKey
+        )
+    }
+
+    /**
+     * 設定済みの署名鍵（アルゴリズムごとの鍵とkid）を返す
+     *
+     * kidは /mineauth reload で変わり得るため、鍵のキャッシュとは分けて呼び出しのたびに設定から組み立てる
+     *
+     * @param config kidを読むJWT設定（省略時はKoinに登録済みの現在の設定）
+     * @return 署名鍵の一覧
+     */
+    fun signingKeys(config: JWTConfigData = get()): SigningKeys = SigningKeys(
+        listOf(
+            SigningKey(SigningAlgorithm.RS256, config.keyId.toString(), algorithm),
+            SigningKey(SigningAlgorithm.ES256, config.es256KeyId.toString(), es256Algorithm)
+        )
+    )
 
     /**
      * Bearerトークン認証用のVerifier（アクセストークン・サービストークン）

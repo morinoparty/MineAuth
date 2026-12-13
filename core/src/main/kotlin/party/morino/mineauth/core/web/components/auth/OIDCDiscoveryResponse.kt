@@ -3,6 +3,7 @@ package party.morino.mineauth.core.web.components.auth
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import party.morino.mineauth.core.file.data.JWTConfigData
+import party.morino.mineauth.core.model.SigningAlgorithm
 
 /**
  * OpenID Connect Discovery Response
@@ -110,11 +111,13 @@ data class OIDCDiscoveryResponse(
          * @param baseUrl サーバーのベースURL（= issuer）
          * @param emailEnabled emailスコープが有効かどうか（emailFormatが設定されている場合true）
          * @param rolesEnabled rolesスコープが有効かどうか（LuckPermsがインストールされている場合true）
+         * @param idTokenSigningAlgorithms ID Tokenの署名に使える設定済みのアルゴリズム（RS256を先頭にする）
          */
         fun fromBaseUrl(
             baseUrl: String,
             emailEnabled: Boolean = false,
-            rolesEnabled: Boolean = false
+            rolesEnabled: Boolean = false,
+            idTokenSigningAlgorithms: List<SigningAlgorithm> = listOf(SigningAlgorithm.DEFAULT)
         ): OIDCDiscoveryResponse {
             // トークン発行側と同じ規則で正規化し、issuerとissの表記揺れを防ぐ
             val normalizedUrl = JWTConfigData.normalizeIssuer(baseUrl)
@@ -168,7 +171,8 @@ data class OIDCDiscoveryResponse(
                 jwksUri = "$normalizedUrl/.well-known/jwks.json",
                 responseTypesSupported = listOf("code"),
                 subjectTypesSupported = listOf("public"),
-                idTokenSigningAlgValuesSupported = listOf("RS256"),
+                // OIDC Core 15.1: RS256は必ず含める（SigningKeysが既定の鍵を必須にしている）
+                idTokenSigningAlgValuesSupported = idTokenSigningAlgorithms.map { it.name },
                 scopesSupported = scopes,
                 // TokenRouterはBasic認証ヘッダーとフォームの両方に対応し、Publicクライアントはシークレットなし
                 tokenEndpointAuthMethodsSupported = listOf(

@@ -1,6 +1,9 @@
 package party.morino.mineauth.core.file.utils
 
+import com.nimbusds.jose.JWSAlgorithm
+import com.nimbusds.jose.jwk.ECKey
 import com.nimbusds.jose.jwk.JWKSet
+import com.nimbusds.jose.jwk.KeyUse
 import com.nimbusds.jose.jwk.RSAKey
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -9,6 +12,7 @@ import party.morino.mineauth.core.mocks.logging.RecordingLogHandler
 import java.io.File
 import java.security.KeyPair
 import java.security.KeyPairGenerator
+import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.util.UUID
@@ -27,6 +31,7 @@ class SigningKeyPublisherTest {
 
     private val logHandler = RecordingLogHandler()
     private val keyId = UUID.randomUUID()
+    private val es256KeyId = UUID.randomUUID()
 
     private val jwksFile: File get() = generatedDir.resolve("jwks.json")
     private val certificateFile: File get() = generatedDir.resolve("certificate.pem")
@@ -36,7 +41,13 @@ class SigningKeyPublisherTest {
      */
     private fun publish(keyPair: KeyPair, keyId: UUID, directory: File = generatedDir) =
         SigningKeyPublisher(directory, logHandler.newLogger())
-            .publish(keyPair.private as RSAPrivateKey, keyPair.public as RSAPublicKey, keyId)
+            .publish(
+                keyPair.private as RSAPrivateKey,
+                keyPair.public as RSAPublicKey,
+                keyId,
+                JwtTestSupport.es256KeyPair.public as ECPublicKey,
+                es256KeyId
+            )
 
     /**
      * 公開中のJWKと証明書が鍵ペアとkidに一致することを確認する
@@ -77,6 +88,30 @@ class SigningKeyPublisherTest {
 
         assertPublished(firstKeyPair, newKeyId)
         assertTrue(logHandler.warnings.single().contains(PublishedKeyIssue.JWKS_KEY_ID_NOT_FOUND.description))
+    }
+
+    @Test
+    @DisplayName("Upgrading from an RSA-only JWK Set adds the ES256 key with alg and use, logged as info")
+    fun rsaOnlyJwksGainsEs256Key() {
+        publish(firstKeyPair, keyId)
+        // ES256の導入前の形式（alg と use を持たないRSA鍵だけ）に戻す
+        val legacyRsaKey = RSAKey.Builder(firstKeyPair.public as RSAPublicKey).keyID(keyId.toString()).build()
+        jwksFile.writeText(JWKSet(legacyRsaKey).toString(true))
+
+        assertTrue(publish(firstKeyPair, keyId).isRight())
+
+        assertPublished(firstKeyPair, keyId)
+        val jwkSet = JWKSet.parse(jwksFile.readText())
+        val rsaKey = jwkSet.getKeyByKeyId(keyId.toString())
+        assertEquals(JWSAlgorithm.RS256, rsaKey.algorithm)
+        assertEquals(KeyUse.SIGNATURE, rsaKey.keyUse)
+        val ecKey = assertNotNull(jwkSet.getKeyByKeyId(es256KeyId.toString())) as ECKey
+        assertEquals(JWSAlgorithm.ES256, ecKey.algorithm)
+        assertEquals(KeyUse.SIGNATURE, ecKey.keyUse)
+        assertEquals((JwtTestSupport.es256KeyPair.public as ECPublicKey).w, ecKey.toECPublicKey().w)
+        assertFalse(ecKey.isPrivate)
+        // アップグレードは想定どおりの再生成なので警告しない
+        assertTrue(logHandler.warnings.isEmpty())
     }
 
     private companion object {
