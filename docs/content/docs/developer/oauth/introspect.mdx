@@ -145,6 +145,8 @@ Tokens issued before the `typ` header was introduced have `typ: JWT` and are cla
 
 In addition to the checks in the table, an access token or refresh token with a `grant_id` claim is reported as `active: false` once its [grant](./refresh-token-rotation#grants) has been revoked, even if its own `jti` was never revoked. A grant is revoked when a refresh token of that grant is revoked or reused after the grace period, or when its authorization code is replayed. Tokens without the claim were issued before grants were introduced and are checked by their `jti` only.
 
+An access token or refresh token is also reported as `active: false` when it was issued before its player last removed a passkey, including a token issued in the same second as the removal. See [Credential Changes](./refresh-token-rotation#credential-changes).
+
 Introspecting a service account token does not count as using it, so its last used time is not updated.
 
 ### Response Fields
@@ -195,6 +197,7 @@ Example of a rejected client:
 - Revoked tokens are reported as inactive (`active: false`), including revoked or reissued service account tokens
 - Tokens whose client or service account was deleted are reported as inactive (`active: false`)
 - Tokens of a revoked grant are reported as inactive (`active: false`)
+- Tokens issued before the player removed a passkey are reported as inactive (`active: false`)
 
 ## References
 

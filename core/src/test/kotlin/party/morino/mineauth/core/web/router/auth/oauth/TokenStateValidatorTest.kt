@@ -7,6 +7,7 @@ import com.auth0.jwt.JWT
 import com.auth0.jwt.JWTCreator
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -18,10 +19,12 @@ import party.morino.mineauth.core.repository.AccountRepository
 import party.morino.mineauth.core.repository.AccountType
 import party.morino.mineauth.core.repository.ClientType
 import party.morino.mineauth.core.repository.OAuthClientRepository
+import party.morino.mineauth.core.repository.PlayerCredentialStateRepository
 import party.morino.mineauth.core.repository.RevokedTokenRepository
 import party.morino.mineauth.core.repository.ServiceAccountTokenRepository
 import party.morino.mineauth.core.repository.TokenType
 import java.nio.file.Path
+import java.time.Instant
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -138,4 +141,26 @@ class TokenStateValidatorTest {
         assertEquals(TokenStateFailure.WRONG_TOKEN_TYPE.left(), validator.validate(TokenKind.ACCESS, serviceToken))
     }
 
+    @Test
+    @DisplayName("Tokens issued before a credential change are rejected, later ones are accepted")
+    fun credentialChangeRejectsEarlierTokens() = runTest {
+        val clientId = createClientId()
+        val playerUuid = UUID.randomUUID()
+        val changedAt = Instant.parse("2026-01-01T00:00:00.500Z")
+        transaction { PlayerCredentialStateRepository.markCredentialsChangedInTransaction(playerUuid, changedAt.toEpochMilli()) }
+
+        // iatは秒単位なので、変更と同じ秒に発行されたトークンも変更より前として扱う
+        fun tokenIssuedAt(issuedAt: Instant) = payload(TokenKind.REFRESH) {
+            withJWTId(UUID.randomUUID().toString())
+            withClaim("client_id", clientId)
+            withClaim("playerUniqueId", playerUuid.toString())
+            withIssuedAt(issuedAt)
+        }
+
+        assertEquals(
+            TokenStateFailure.CREDENTIALS_CHANGED.left(),
+            validator.validate(TokenKind.REFRESH, tokenIssuedAt(changedAt))
+        )
+        assertEquals(Unit.right(), validator.validate(TokenKind.REFRESH, tokenIssuedAt(changedAt.plusSeconds(1))))
+    }
 }

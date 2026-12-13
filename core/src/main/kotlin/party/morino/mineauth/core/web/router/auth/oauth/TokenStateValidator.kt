@@ -1,6 +1,7 @@
 package party.morino.mineauth.core.web.router.auth.oauth
 
 import arrow.core.Either
+import arrow.core.getOrElse
 import arrow.core.raise.Raise
 import arrow.core.raise.either
 import arrow.core.raise.ensure
@@ -11,9 +12,11 @@ import party.morino.mineauth.core.model.TokenKind
 import party.morino.mineauth.core.model.grantId
 import party.morino.mineauth.core.repository.AccountRepository
 import party.morino.mineauth.core.repository.OAuthClientRepository
+import party.morino.mineauth.core.repository.PlayerCredentialStateRepository
 import party.morino.mineauth.core.repository.RevokedGrantRepository
 import party.morino.mineauth.core.repository.RevokedTokenRepository
 import party.morino.mineauth.core.repository.ServiceAccountTokenRepository
+import java.util.UUID
 
 /**
  * 署名検証済みトークンの状態を種別ごとの規則で検証する
@@ -39,6 +42,7 @@ class TokenStateValidator {
                 ensureClaimMatches(kind, payload)
                 ensureClientExists(payload)
                 ensureNotRevoked(payload)
+                ensureIssuedAfterCredentialChange(payload)
             }
             TokenKind.SERVICE -> {
                 ensureClaimMatches(kind, payload)
@@ -94,6 +98,27 @@ class TokenStateValidator {
         ensure(!RevokedTokenRepository.isRevoked(tokenId)) { TokenStateFailure.REVOKED }
         payload.grantId()?.let { grantId ->
             ensure(!RevokedGrantRepository.isRevoked(grantId)) { TokenStateFailure.GRANT_REVOKED }
+        }
+    }
+
+    /**
+     * プレイヤーが認証情報を変える（passkeyを削除する）前に発行されたトークンでないことを確認する
+     *
+     * playerUniqueIdクレームを持たないトークンはプレイヤーに結びつかないので、この確認を行わない。
+     * 状態を読み取れない場合は、他の失効の確認と同じく安全側に倒して拒否する
+     */
+    private suspend fun Raise<TokenStateFailure>.ensureIssuedAfterCredentialChange(payload: Payload) {
+        val playerUniqueId = payload.getClaim("playerUniqueId").asString() ?: return
+        // 署名済みのクレームが壊れていることは想定しないが、判定できないので拒否する
+        val playerUuid = ensureNotNull(runCatching { UUID.fromString(playerUniqueId) }.getOrNull()) {
+            TokenStateFailure.CREDENTIALS_CHANGED
+        }
+        val tokensValidAfter = PlayerCredentialStateRepository.findTokensValidAfter(playerUuid)
+            .getOrElse { raise(TokenStateFailure.CREDENTIALS_CHANGED) }
+            // 認証情報を変えたことがなければ、全てのトークンが対象外
+            ?: return
+        ensure(!PlayerCredentialStateRepository.isIssuedBeforeChange(payload.issuedAt, tokensValidAfter)) {
+            TokenStateFailure.CREDENTIALS_CHANGED
         }
     }
 

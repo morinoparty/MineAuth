@@ -32,6 +32,7 @@ import party.morino.mineauth.core.model.grantId
 import party.morino.mineauth.core.model.tokenKind
 import party.morino.mineauth.core.repository.ClientType
 import party.morino.mineauth.core.repository.OAuthClientCreationResult
+import party.morino.mineauth.core.repository.PlayerCredentialStateRepository
 import party.morino.mineauth.core.repository.RevokedGrantRepository
 import party.morino.mineauth.core.repository.TokenType
 import party.morino.mineauth.core.web.router.auth.data.AuthorizedData
@@ -411,5 +412,40 @@ class GrantRevocationTest : OAuthRouteTestBase() {
         assertEquals(grantId, accessToken.grantId())
         assertEquals(grantId, refreshToken.grantId())
         assertNull(idToken.grantId())
+    }
+
+    @Test
+    @DisplayName("Changing credentials rejects refresh tokens issued before the change")
+    fun credentialChangeRejectsEarlierRefreshTokens() = oauthTestApplication {
+        val owner = registerClient(ClientType.CONFIDENTIAL)
+        val tokens = redeem(issueCode(owner.client.clientId, UUID.randomUUID().toString()), owner).tokens()
+        val refreshToken = JWT.decode(tokens.refresh)
+
+        // passkeyの削除と同じ記録を、トークンの発行と同じ秒に書く（同じ秒のトークンも拒否される）
+        transaction {
+            PlayerCredentialStateRepository.markCredentialsChangedInTransaction(
+                UUID.fromString(refreshToken.getClaim("playerUniqueId").asString()),
+                refreshToken.issuedAt.time
+            )
+        }
+
+        assertInvalidGrant(refresh(tokens.refresh, owner))
+        assertEquals(
+            TokenStateFailure.CREDENTIALS_CHANGED.left(),
+            validator.validate(TokenKind.ACCESS, JWT.decode(tokens.access))
+        )
+    }
+
+    @Test
+    @DisplayName("A code issued before a credential change cannot be redeemed")
+    fun credentialChangeRejectsEarlierCodes() = oauthTestApplication {
+        val owner = registerClient(ClientType.CONFIDENTIAL)
+        val code = issueCode(owner.client.clientId, UUID.randomUUID().toString())
+        val data = OAuthRouter.authorizedData.getValue(code)
+
+        // 認可コードの発行時刻はミリ秒で持つので、同じミリ秒の変更でも拒否される
+        transaction { PlayerCredentialStateRepository.markCredentialsChangedInTransaction(data.uniqueId, data.codeIssuedAt) }
+
+        assertInvalidGrant(redeem(code, owner))
     }
 }

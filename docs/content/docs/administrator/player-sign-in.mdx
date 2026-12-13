@@ -46,7 +46,7 @@ When the server enables [remembered accounts](/docs/administrator/config/session
 | `/ma passkey remove <id>` | Removes one passkey. `<id>` is the identifier shown by `/ma passkey list` |
 | `/ma passkey reset` | Asks for confirmation, then removes all of your passkeys with `/ma passkey reset confirm` |
 
-Removing a passkey also signs you out of every browser that remembers you. Remove a passkey when you lose the device that holds it, and register a new one with `/ma register`.
+Removing a passkey also signs you out of every browser that remembers you, and stops the access tokens and refresh tokens that websites and apps received before the removal, so they have to ask you to sign in again. Remove a passkey when you lose the device that holds it, and register a new one with `/ma register`.
 
 Removing a passkey from MineAuth does not delete it from the device. Delete it in the device's password manager as well, or it will keep being offered and fail.
 
