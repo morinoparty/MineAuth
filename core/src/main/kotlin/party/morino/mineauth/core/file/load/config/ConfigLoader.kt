@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonObject
 import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import party.morino.mineauth.core.utils.json
+import party.morino.mineauth.core.file.data.ConfigError
 import party.morino.mineauth.core.file.data.DatabaseConfig
 import party.morino.mineauth.core.file.data.JWTConfigData
 import party.morino.mineauth.core.file.data.MineAuthConfig
@@ -47,6 +48,7 @@ class ConfigLoader : AbstractConfigLoader() {
         // ここで失敗するとKoinには以前の設定が残り、/mineauth reload はその設定でHTTPサーバーを再開する
         checkBaseUrl(decodedConfig.server)
         checkSession(decodedConfig)
+        checkSigningKeyIds(decodedConfig)
 
         val config: MineAuthConfig = persistGeneratedKeyId(configText, decodedConfig)
         // 初回のリクエストまで遅らせず、読み込みのたびにtrustedProxiesの誤りを警告するためここで作る
@@ -107,6 +109,18 @@ class ConfigLoader : AbstractConfigLoader() {
         if (config.database is DatabaseConfig.SQLite) {
             plugin.logger.info("session.enabled is true with SQLite, so remembered accounts are not shared with other servers.")
         }
+    }
+
+    /**
+     * RS256鍵とES256鍵のkidが異なることを確認する
+     * KeyUtils.initはKoinへ登録した後に動くため、そこで初めて失敗すると /mineauth reload 後に不正な設定が残ってしまう
+     *
+     * @param config 読み込んだ設定
+     * @throws IllegalStateException kidが重複している場合
+     */
+    private fun checkSigningKeyIds(config: MineAuthConfig) {
+        // kidから検証鍵を一意に選べなくなるため、Koinへ登録する前に読み込みを失敗させる
+        if (config.jwt.keyId == config.jwt.es256KeyId) error(ConfigError.DuplicateSigningKeyId.message)
     }
 
     /**
