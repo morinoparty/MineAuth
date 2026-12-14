@@ -21,7 +21,7 @@ import java.util.UUID
 /**
  * passkeyを登録したプレイヤーと、登録されたpasskeyのリポジトリ
  *
- * passkeyを削除すると、そのプレイヤーをブラウザに記憶したアカウントも同じトランザクションで失効させる。
+ * passkeyを削除すると、そのプレイヤーをブラウザに記憶したアカウントと、それまでに発行したトークンも同じトランザクションで失効させる。
  * 失くした端末や漏れたpasskeyで作られたログイン状態を残さないためである
  */
 object PasskeyRepository {
@@ -158,7 +158,8 @@ object PasskeyRepository {
 
     /**
      * プレイヤーのpasskeyを削除する
-     * 削除したpasskeyがあれば、そのプレイヤーをブラウザに記憶したアカウントも全て失効させる
+     * 削除したpasskeyがあれば、そのプレイヤーをブラウザに記憶したアカウントも全て失効させ、
+     * それまでに発行したアクセストークン・リフレッシュトークンも無効にする
      *
      * @param playerUuid プレイヤーのUUID
      * @param credentialIdHash 削除するpasskeyのクレデンシャルIDの SHA-256。nullの場合は全て削除する
@@ -173,7 +174,11 @@ object PasskeyRepository {
                         val owned = (PasskeyCredentials.playerUuid eq playerUuid.toString()) and PasskeyCredentials.revokedAt.isNull()
                         if (credentialIdHash == null) owned else owned and (PasskeyCredentials.credentialIdHash eq credentialIdHash)
                     }) { it[revokedAt] = now }
-                    if (revoked > 0) BrowserSessionRepository.revokeAllForPlayerInTransaction(playerUuid, now)
+                    if (revoked > 0) {
+                        BrowserSessionRepository.revokeAllForPlayerInTransaction(playerUuid, now)
+                        // それまでに発行したアクセストークン・リフレッシュトークンも、同じトランザクションで無効にする
+                        PlayerCredentialStateRepository.markCredentialsChangedInTransaction(playerUuid, now)
+                    }
                     revoked
                 }
             }

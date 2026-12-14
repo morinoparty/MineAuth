@@ -26,4 +26,13 @@ enum class PublishedKeyIssue(val description: String) {
 
     // privateKey.pem / publicKey.pem の差し替え後に残った古いJWK Set
     JWKS_KEY_DIFFERS("jwks.json holds a different public key under the configured jwt.keyId"),
+
+    // alg と use を載せる前のバージョンが書いたJWK Set（アップグレード後の初回起動）
+    JWKS_KEY_METADATA_MISSING("jwks.json does not declare alg=RS256 and use=sig for the RSA key"),
+
+    // ES256鍵を導入する前のJWK Set、または jwt.es256KeyId の変更後に残った古いJWK Set
+    JWKS_ES256_KEY_ID_NOT_FOUND("jwks.json has no single ES256 key with the configured jwt.es256KeyId"),
+
+    // es256PrivateKey.pem / es256PublicKey.pem の差し替え後に残った古いJWK Set
+    JWKS_ES256_KEY_DIFFERS("jwks.json holds a different ES256 key under the configured jwt.es256KeyId"),
 }

@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonObject
 import org.koin.core.context.loadKoinModules
 import org.koin.dsl.module
 import party.morino.mineauth.core.utils.json
+import party.morino.mineauth.core.file.data.ConfigError
 import party.morino.mineauth.core.file.data.DatabaseConfig
 import party.morino.mineauth.core.file.data.JWTConfigData
 import party.morino.mineauth.core.file.data.MineAuthConfig
@@ -47,6 +48,7 @@ class ConfigLoader : AbstractConfigLoader() {
         // ここで失敗するとKoinには以前の設定が残り、/mineauth reload はその設定でHTTPサーバーを再開する
         checkBaseUrl(decodedConfig.server)
         checkSession(decodedConfig)
+        checkSigningKeyIds(decodedConfig)
 
         val config: MineAuthConfig = persistGeneratedKeyId(configText, decodedConfig)
         // 初回のリクエストまで遅らせず、読み込みのたびにtrustedProxiesの誤りを警告するためここで作る
@@ -110,22 +112,36 @@ class ConfigLoader : AbstractConfigLoader() {
     }
 
     /**
-     * jwt.keyId が config.json に無い場合、生成した値をファイルへ書き戻す
+     * RS256鍵とES256鍵のkidが異なることを確認する
+     * KeyUtils.initはKoinへ登録した後に動くため、そこで初めて失敗すると /mineauth reload 後に不正な設定が残ってしまう
      *
-     * keyId は省略すると読み込みのたびにランダムに作られる。保存しないと /mineauth reload や再起動のたびに
-     * JWKS の kid が変わり、発行済みのトークンを検証できなくなる
+     * @param config 読み込んだ設定
+     * @throws IllegalStateException kidが重複している場合
+     */
+    private fun checkSigningKeyIds(config: MineAuthConfig) {
+        // kidから検証鍵を一意に選べなくなるため、Koinへ登録する前に読み込みを失敗させる
+        if (config.jwt.keyId == config.jwt.es256KeyId) error(ConfigError.DuplicateSigningKeyId.message)
+    }
+
+    /**
+     * jwt.keyId または jwt.es256KeyId が config.json に無い場合、生成した値をファイルへ書き戻す
+     *
+     * どちらも省略すると読み込みのたびにランダムに作られる。保存しないと /mineauth reload や再起動のたびに
+     * JWKS の kid が変わり、発行済みのトークンを検証できなくなる。
+     * es256KeyId を持たない既存の設定では、keyId はそのまま残し es256KeyId だけを追加する
      *
      * @param configText 読み込んだ config.json の内容
      * @param config 読み込んだ設定
      * @return 設定（書き戻した場合も内容は同じ）
      */
     private fun persistGeneratedKeyId(configText: String, config: MineAuthConfig): MineAuthConfig {
-        val hasKeyId = runCatching {
-            json.parseToJsonElement(configText).jsonObject["jwt"]?.jsonObject?.containsKey("keyId") == true
-        }.getOrDefault(true)
-        if (hasKeyId) return config
+        val missingKeys = runCatching {
+            val jwt = json.parseToJsonElement(configText).jsonObject["jwt"]?.jsonObject
+            KEY_ID_FIELDS.filterNot { jwt?.containsKey(it) == true }
+        }.getOrDefault(emptyList())
+        if (missingKeys.isEmpty()) return config
 
-        plugin.logger.info("jwt.keyId is not set. Saving the generated one to config.json.")
+        plugin.logger.info("${missingKeys.joinToString { "jwt.$it" }} is not set. Saving the generated one to config.json.")
         // 書き戻しで未知のキーや書式が失われるため、元のファイルを退避しておく
         configFile.copyTo(configFile.resolveSibling("${configFile.name}.bak"), overwrite = true)
         configFile.writeText(json.encodeToString(config))
@@ -203,7 +219,8 @@ class ConfigLoader : AbstractConfigLoader() {
             realm = config.jwt.realm,
             privateKeyFile = config.jwt.privateKeyFile,
             keyId = config.jwt.keyId,
-            trustedIssuers = config.jwt.trustedIssuers
+            trustedIssuers = config.jwt.trustedIssuers,
+            es256KeyId = config.jwt.es256KeyId
         )
 
         // OAuthConfigData への変換
@@ -225,7 +242,7 @@ class ConfigLoader : AbstractConfigLoader() {
             // 種別ごとのJWT Verifier
             // 読み込みのたびに置き換え、/mineauth reload 後は新しいissuerとtrustedIssuersだけを受け付ける
             // 署名鍵はKeyUtils.initより後でないと読めないため、初回参照時に構築する
-            single { TokenVerifiers(JwtProvider.algorithm, jwtConfigData.acceptedIssuers) }
+            single { TokenVerifiers(JwtProvider.signingKeys(jwtConfigData), jwtConfigData.acceptedIssuers) }
         })
     }
 
@@ -245,4 +262,8 @@ class ConfigLoader : AbstractConfigLoader() {
         )
     }
 
+    private companion object {
+        // 省略時にランダムに作られ、config.jsonへ書き戻す必要があるkidの設定名
+        val KEY_ID_FIELDS = listOf("keyId", "es256KeyId")
+    }
 }

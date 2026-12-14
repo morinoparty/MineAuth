@@ -12,6 +12,8 @@ description: File-based record data reference
     │
     ├─ generated/          # Auto-generated (no editing required)
     │   ├── certificate.pem
+    │   ├── es256PrivateKey.pem
+    │   ├── es256PublicKey.pem
     │   ├── jwks.json
     │   ├── privateKey.pem
     │   └── publicKey.pem
@@ -48,8 +50,10 @@ Files in the `generated/` directory are automatically generated on first startup
 |-----------|--------|-------------|
 | privateKey.pem | PEM | RSA private key (2048bit, for JWT signing) |
 | publicKey.pem | PEM | RSA public key (for JWT verification) |
-| certificate.pem | PEM | Self-signed X.509 certificate (1 year validity) |
-| jwks.json | JSON | JSON Web Key Set (for OIDC Discovery) |
+| es256PrivateKey.pem | PEM | EC P-256 private key (for ES256 ID token signing) |
+| es256PublicKey.pem | PEM | EC P-256 public key (for ES256 ID token verification) |
+| certificate.pem | PEM | Self-signed X.509 certificate for the RSA key (1 year validity) |
+| jwks.json | JSON | JSON Web Key Set with the RS256 and ES256 public keys (for OIDC Discovery) |
 
 ---
 

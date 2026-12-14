@@ -140,8 +140,9 @@ internal fun Application.module() {
     }
 
     // Minecraftサーバーのメトリクス（プレイヤー数・TPS・MSPTなど）を登録
+    // 複合レジストリに1回だけ登録すれば/metricsとOTLPの両方に出るため、どちらかが有効なら登録する
     // テスト環境などBukkitサーバーが未初期化の場合はスキップ
-    if (observabilityConfig.metricsEnabled) {
+    if (observabilityConfig.metricsEnabled || (observabilityConfig.enabled && observabilityConfig.otlpMetricsEnabled)) {
         runCatching { MinecraftMetrics().bindTo(meterRegistry) }
             .onFailure { plugin.logger.warning("Could not bind Minecraft metrics: ${it.message}") }
     }

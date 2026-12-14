@@ -17,6 +17,7 @@ import party.morino.mineauth.core.dialog.OAuthClientCreateHandler
 import party.morino.mineauth.core.i18n.Translations.sendTranslated
 import party.morino.mineauth.core.i18n.Translations.translate
 import party.morino.mineauth.core.model.ClientId
+import party.morino.mineauth.core.model.SigningAlgorithm
 import party.morino.mineauth.core.repository.ClientType
 import party.morino.mineauth.core.repository.OAuthClientData
 import party.morino.mineauth.core.repository.OAuthClientError
@@ -124,6 +125,10 @@ class OAuthClientCommand {
                     "mineauth.command.oauth_client.info.introspection",
                     MessageArgument.component("state", introspectionStateLabel(sender, client))
                 )
+                sender.sendTranslated(
+                    "mineauth.command.oauth_client.info.id_token_alg",
+                    MessageArgument.string("alg", client.idTokenSignedResponseAlg.name)
+                )
                 sender.sendTranslated("mineauth.command.oauth_client.info.created_at", MessageArgument.string("time", client.createdAt.toString()))
                 sender.sendTranslated("mineauth.command.oauth_client.info.updated_at", MessageArgument.string("time", client.updatedAt.toString()))
             }
@@ -223,6 +228,33 @@ class OAuthClientCommand {
         @Argument("clientId") clientId: ClientId
     ) {
         updateIntrospectionAllowed(sender, clientId, allowed = false)
+    }
+
+    /**
+     * ID Tokenの署名アルゴリズム（id_token_signed_response_alg）を変更する
+     * アルゴリズムは列挙として解析するため、対応していない値はコマンドの解析時点で拒否される
+     * 変更は次のトークン発行から有効になる（トークンエンドポイントがクライアントをDBから読み直すため）
+     */
+    @Command("client id-token-alg <clientId> <algorithm>")
+    @Permission("mineauth.client.id_token_alg")
+    suspend fun setIdTokenSignedResponseAlg(
+        sender: CommandSender,
+        @Argument("clientId") clientId: ClientId,
+        @Argument("algorithm") algorithm: SigningAlgorithm
+    ) {
+        when (val result = OAuthClientRepository.setIdTokenSignedResponseAlg(clientId.value, algorithm)) {
+            is Either.Left -> when (result.value) {
+                is OAuthClientError.NotFound ->
+                    sender.sendTranslated("mineauth.command.oauth_client.not_found", MessageArgument.string("id", clientId.value))
+                else ->
+                    sender.sendTranslated("mineauth.command.oauth_client.id_token_alg.update_failed")
+            }
+            is Either.Right -> sender.sendTranslated(
+                "mineauth.command.oauth_client.id_token_alg.updated",
+                MessageArgument.string("name", result.value.clientName),
+                MessageArgument.string("alg", algorithm.name)
+            )
+        }
     }
 
     /**

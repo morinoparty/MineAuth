@@ -40,8 +40,10 @@ jobs:
           cache-dependency-path: core/src/main/frontend/pnpm-lock.yaml
 
       # Gradle キャッシュの設定（setup-gradle を使用、より効率的）
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
+          # Gradle の Terms of Use (https://gradle.com/legal/terms-of-use/) に同意して enhanced キャッシュを使う
+          cache-provider: enhanced
           cache-read-only: true  # PR では読み取り専用
 
       - name: Change wrapper permissions

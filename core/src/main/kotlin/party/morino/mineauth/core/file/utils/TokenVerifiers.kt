@@ -1,7 +1,6 @@
 package party.morino.mineauth.core.file.utils
 
 import com.auth0.jwt.JWT
-import com.auth0.jwt.algorithms.Algorithm
 import com.auth0.jwt.interfaces.JWTVerifier
 import com.auth0.jwt.interfaces.Verification
 import party.morino.mineauth.core.model.TokenKind
@@ -12,11 +11,13 @@ import party.morino.mineauth.core.model.TokenKind
  * 全てのVerifierが署名とissuerを検証したうえで、受け付けるトークン種別と有効期限の猶予だけが異なる。
  * 用途の定義を1か所に集めることで、種別間の排他性（RFC 8725 Section 3.12）を確認しやすくする
  *
- * @param algorithm 署名検証に使うアルゴリズム
+ * 署名鍵はトークンのkidで選ぶ（KeySelectingVerifier）。ID TokenはクライアントごとにRS256とES256を使い分けるためである
+ *
+ * @param signingKeys 署名検証に使う鍵
  * @param acceptedIssuers 受け付けるissuerの一覧
  */
 class TokenVerifiers(
-    private val algorithm: Algorithm,
+    private val signingKeys: SigningKeys,
     acceptedIssuers: List<String>
 ) {
     // JWT.require().withIssuer()がvarargを取るため配列に変換する
@@ -67,16 +68,19 @@ class TokenVerifiers(
 
     /**
      * 署名とissuerの検証に種別の制限を加えたVerifierを構築する
+     * 鍵ごとに同じ設定のVerifierを作り、kidで選んだ鍵のものだけで検証する
      *
      * @param kinds 受け付けるトークン種別
      * @param configure 有効期限の猶予など、用途ごとの追加設定
      * @return 構築されたVerifier
      */
     private fun restrictedTo(kinds: Set<TokenKind>, configure: Verification.() -> Unit = {}): JWTVerifier {
-        val delegate = JWT.require(algorithm)
-            .withIssuer(*issuers)
-            .apply(configure)
-            .build()
+        val delegate = KeySelectingVerifier(signingKeys) { algorithm ->
+            JWT.require(algorithm)
+                .withIssuer(*issuers)
+                .apply(configure)
+                .build()
+        }
         return KindRestrictedVerifier(delegate, kinds)
     }
 

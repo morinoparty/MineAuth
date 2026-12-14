@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import party.morino.mineauth.core.model.SigningAlgorithm
 import party.morino.mineauth.core.repository.ClientType
 import party.morino.mineauth.core.repository.OAuthClientRepository
 import java.nio.file.Path
@@ -112,15 +113,23 @@ class DatabaseMigratorIntrospectionColumnTest {
         assertEquals("1", column?.get("notnull"))
         assertEquals("0", column?.get("dflt_value"))
 
+        // 同じ起動で追加される id_token_signed_response_alg も、既存の行をRS256で埋める
+        val algColumn = columnDefinitions().singleOrNull { it["name"] == "id_token_signed_response_alg" }
+        assertEquals("1", algColumn?.get("notnull"))
+        assertEquals(1, firstRun.count { "id_token_signed_response_alg" in it })
+
         // 既存のカラム、行、外部キーは変わらない
-        assertEquals(columnsBefore, columnDefinitions().filter { it["name"] != "introspection_allowed" })
-        assertEquals(clientBefore, rows("SELECT * FROM oauth_clients").map { it - "introspection_allowed" })
+        val addedColumns = setOf("introspection_allowed", "id_token_signed_response_alg")
+        assertEquals(columnsBefore, columnDefinitions().filter { it["name"] !in addedColumns })
+        assertEquals(clientBefore, rows("SELECT * FROM oauth_clients").map { it - addedColumns })
         assertEquals(accountsBefore, rows("SELECT * FROM accounts"))
         assertEquals(foreignKeysBefore, rows("PRAGMA foreign_key_list(oauth_clients)"))
 
         // 既存の行はアプリケーションから読めて、権限を持たない
         val client = OAuthClientRepository.findById("client-1").getOrElse { error("Not found: $it") }
         assertFalse(client.introspectionAllowed)
+        // 既存のクライアントのID TokenはRS256のまま署名される
+        assertEquals(SigningAlgorithm.RS256, client.idTokenSignedResponseAlg)
         assertEquals("Old Client", client.clientName)
         assertEquals(ClientType.CONFIDENTIAL, client.clientType)
         assertEquals(storedAt, client.createdAt)

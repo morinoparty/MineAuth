@@ -25,6 +25,7 @@ description: HTTP server, SSL, JWT, and OAuth configuration
     "realm": "example.com",
     "privateKeyFile": "privateKey.pem",
     "keyId": "a22c063a-a708-c801-6f92-49f6d53b89b2",
+    "es256KeyId": "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b",
     "trustedIssuers": []  // Optional
   },
   "oauth": {
@@ -148,7 +149,8 @@ Use the offset and the JSON path to find the mistake in `config.json`, correct i
 |-----|------|----------|-------------|
 | `realm` | string | Yes | JWT authentication realm name |
 | `privateKeyFile` | string | Yes | Private key file path (relative to generated/) |
-| `keyId` | string | Yes | JWK key ID (UUID format) |
+| `keyId` | string | Yes | Key ID (`kid`) of the RS256 signing key (UUID format) |
+| `es256KeyId` | string | Yes | Key ID (`kid`) of the ES256 signing key (UUID format). It must differ from `keyId`, or MineAuth fails to enable (or `/mineauth reload` fails) |
 | `trustedIssuers` | string[] | No | Issuers of other MineAuth servers whose tokens this server also accepts. The servers must share the same signing key |
 | `issuer` | string | No | **Deprecated and ignored.** The issuer is always `server.baseUrl`. A warning is logged at startup if this value differs from `server.baseUrl` |
 
@@ -162,25 +164,34 @@ After upgrading from a version that used `jwt.issuer`, tokens issued before the 
 
 ## Signing Keys and the JWK Set
 
-MineAuth signs tokens with `generated/privateKey.pem` and puts `jwt.keyId` in the `kid` header of each token. Clients verify those tokens with the key that has the same `kid` in `generated/jwks.json`, which is served at `/.well-known/jwks.json`.
+MineAuth has one signing key per algorithm:
 
-MineAuth compares `generated/jwks.json` and `generated/certificate.pem` with the signing key and `jwt.keyId` every time it starts and on `/mineauth reload`. If either file is out of date, unreadable, or missing, MineAuth rebuilds both files. It logs a warning unless the files were simply missing. Files that already match are left untouched, so you do not need to delete or copy these two files yourself.
+| Algorithm | Key files | Key ID | Used for |
+|-----------|-----------|--------|----------|
+| RS256 | `generated/privateKey.pem`, `generated/publicKey.pem` | `jwt.keyId` | Access, refresh, and service account tokens, and ID tokens of clients that use RS256 (the default) |
+| ES256 (P-256) | `generated/es256PrivateKey.pem`, `generated/es256PublicKey.pem` | `jwt.es256KeyId` | ID tokens of clients that use ES256 |
+
+MineAuth generates each key pair at the first start if its files are missing, so an existing installation keeps its RS256 key and `jwt.keyId` and gains an ES256 key after the upgrade. If `jwt.keyId` or `jwt.es256KeyId` is missing from `config.json`, MineAuth saves the generated value to the file and keeps a copy of the previous file as `config.json.bak`.
+
+Every ID token carries the `kid` of the key that signed it. Clients verify it with the key that has the same `kid` in `generated/jwks.json`, which is served at `/.well-known/jwks.json`. The JWK Set contains both public keys, and each one declares its `kid`, `alg`, and `use` (`sig`). MineAuth also selects the key by `kid` when it verifies its own tokens, and rejects a token whose `alg` header does not match that key. Tokens without a `kid` or with an unknown `kid` are verified only with the RS256 key.
+
+MineAuth compares `generated/jwks.json` and `generated/certificate.pem` with the signing keys, `jwt.keyId`, and `jwt.es256KeyId` every time it starts and on `/mineauth reload`. If either file is out of date, unreadable, or missing, MineAuth rebuilds both files. It logs a warning unless the files were simply missing or only the ES256 key had to be added, as happens on the first start after an upgrade. Files that already match are left untouched, so you do not need to delete or copy these two files yourself. `certificate.pem` holds only the RS256 key.
 
 ### Rotating the Signing Key
 
 1. Stop the server.
-2. Replace `generated/privateKey.pem` and `generated/publicKey.pem` together. Both files must belong to the same key pair, or MineAuth fails to enable.
+2. Replace `generated/privateKey.pem` and `generated/publicKey.pem` together, or `generated/es256PrivateKey.pem` and `generated/es256PublicKey.pem` together. Both files must belong to the same key pair, or MineAuth fails to enable. The ES256 key must be on the P-256 curve.
 3. Start the server. MineAuth logs a warning and rebuilds `generated/certificate.pem` and `generated/jwks.json`.
 
 The key files are read only once at startup. `/mineauth reload` keeps signing with the loaded key and logs a warning if the files on disk differ from it, so a restart is required to apply a new key.
 
-The rebuilt JWK Set contains only the new key. Tokens signed with the previous key can no longer be verified, by clients or by MineAuth, so users have to log in again.
+The rebuilt JWK Set contains only the current RS256 and ES256 keys. Tokens signed with a replaced key can no longer be verified, by clients or by MineAuth, so users have to log in again.
 
 ### Changing the Key ID
 
-A new `jwt.keyId` applies after a restart or `/mineauth reload`. MineAuth logs a warning and rebuilds both files, and new tokens carry the new `kid`. Clients can no longer find the key for tokens issued with the previous `kid`, while MineAuth still accepts those tokens because it verifies them with its local key.
+A new `jwt.keyId` or `jwt.es256KeyId` applies after a restart or `/mineauth reload`. MineAuth rebuilds both files, and new tokens carry the new `kid`. Clients can no longer find the key for tokens issued with the previous `kid`. MineAuth still accepts RS256 tokens issued with a previous `kid`, because it verifies tokens with an unknown `kid` with its local RS256 key. ES256 ID tokens issued with a previous `jwt.es256KeyId` are rejected, for example when a client sends one as `id_token_hint`.
 
-Always set `jwt.keyId` explicitly in `config.json`. If the key is left out, a random value is used on every load, so the JWK Set is rebuilt and a warning is logged each time.
+Keep `jwt.keyId` and `jwt.es256KeyId` in `config.json`. MineAuth writes them to the file when they are missing; if that write fails, a random value is used on every load, so the JWK Set is rebuilt each time.
 
 ## Running Multiple Servers Behind a Reverse Proxy
 
@@ -193,6 +204,7 @@ Each server then becomes an independent OIDC issuer, and its Discovery document 
   "server": { "baseUrl": "https://api.example.com/main" },
   "jwt": {
     "keyId": "a22c063a-a708-c801-6f92-49f6d53b89b2",
+    "es256KeyId": "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b",
     "trustedIssuers": ["https://api.example.com/lobby"]
   }
 }
@@ -202,6 +214,7 @@ Each server then becomes an independent OIDC issuer, and its Discovery document 
   "server": { "baseUrl": "https://api.example.com/lobby" },
   "jwt": {
     "keyId": "a22c063a-a708-c801-6f92-49f6d53b89b2",
+    "es256KeyId": "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b",
     "trustedIssuers": ["https://api.example.com/main"]
   }
 }
@@ -209,7 +222,7 @@ Each server then becomes an independent OIDC issuer, and its Discovery document 
 
 To call the API of one server with a token issued by another server:
 
-1. Copy the same `generated/privateKey.pem` and `generated/publicKey.pem` to every server and use the same `keyId`.
+1. Copy the same `generated/privateKey.pem`, `generated/publicKey.pem`, `generated/es256PrivateKey.pem`, and `generated/es256PublicKey.pem` to every server and use the same `keyId` and `es256KeyId`. Without the ES256 files and ID, a server rejects ES256 ID tokens issued by the others.
 2. List the other servers' `baseUrl` values in `trustedIssuers`.
 3. Restart each server. A server that already generated its own key rebuilds `generated/certificate.pem` and `generated/jwks.json` once, and later restarts leave them as they are.
 

@@ -13,8 +13,10 @@ Configuration files are located in the `plugins/MineAuth/` directory.
 plugins/MineAuth/
 ├── config.json          # Main configuration file
 └── generated/           # Auto-generated files
-    ├── privateKey.pem   # RSA private key
-    ├── publicKey.pem    # RSA public key
+    ├── privateKey.pem       # RSA private key (RS256)
+    ├── publicKey.pem        # RSA public key (RS256)
+    ├── es256PrivateKey.pem  # EC P-256 private key (ES256)
+    ├── es256PublicKey.pem   # EC P-256 public key (ES256)
     ├── certificate.pem  # X.509 certificate
     └── jwks.json        # JWK Set
 ```
@@ -33,7 +35,9 @@ The `generated/` directory contains cryptographic keys and certificates automati
 
 - **privateKey.pem**: RSA private key used for RS256 signing
 - **publicKey.pem**: RSA public key
+- **es256PrivateKey.pem**: EC P-256 private key used for ES256 signing of ID tokens for clients that choose ES256
+- **es256PublicKey.pem**: EC P-256 public key
 - **certificate.pem**: Self-signed X.509 certificate
-- **jwks.json**: JWK Set (public key in JSON Web Key format)
+- **jwks.json**: JWK Set (both public keys in JSON Web Key format, each with `kid`, `alg`, and `use`)
 
 These files are auto-generated on first startup. If deleted, they will be regenerated, but existing tokens will be invalidated.
