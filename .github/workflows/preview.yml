@@ -393,7 +393,7 @@ jobs:
       # fukurou-paper-* の成果物から 1 枚のビューアーを作る。ほかのレポートと同じ S3 の場所へ下のステップで上げるので、ここでは公開しない
       - name: Build fukurou viewer
         continue-on-error: true
-        uses: morinoparty/fukurou/ui@b7f0e821082ee89ac84464be00179cddbab847a3 # v3.0.0
+        uses: morinoparty/fukurou/ui@5c6d193e67962d17d47b8e5920f6759e1bcebb02 # v3.0.1
         with:
           title: ${{ env.PROJECT_NAME }} in-game tests
           output-dir: ${{ github.workspace }}/upload/fukurou
