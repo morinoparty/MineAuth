@@ -96,12 +96,12 @@ The kind is determined from the token itself. `token_type_hint` is accepted but 
 
 ### Cascading Revocation
 
-Each authorization starts a [grant](/docs/developer/oauth/refresh-token-rotation#grants). The access tokens and refresh tokens issued from one authorization code and from all later rotations share a `grant_id` claim.
+Each authorization starts a [grant](/developer/oauth/refresh-token-rotation#grants). The access tokens and refresh tokens issued from one authorization code and from all later rotations share a `grant_id` claim.
 
 Revoking a **refresh token** revokes its whole grant, as RFC 7009 Section 2.1 recommends:
 
 - Every access token and refresh token of the grant stops working immediately, including tokens issued after the presented one. They are rejected as Bearer tokens, reported as `active: false` by [introspection](./introspect), and refused at the token endpoint.
-- The [reuse grace period](/docs/developer/oauth/refresh-token-rotation#reuse-grace-period) ends immediately. If the refresh token was already rotated, presenting it again returns `invalid_grant` instead of the cached response, and this holds whichever token of the rotation the client revoked.
+- The [reuse grace period](/developer/oauth/refresh-token-rotation#reuse-grace-period) ends immediately. If the refresh token was already rotated, presenting it again returns `invalid_grant` instead of the cached response, and this holds whichever token of the rotation the client revoked.
 - The client needs a new authorization to obtain tokens again.
 
 Revoking an **access token** revokes only that token. The refresh token and the other access tokens of the grant keep working.
@@ -122,7 +122,7 @@ Once a token or its grant is revoked, the token cannot be used for:
 
 - The server tracks revoked tokens in the `revoked_tokens` table and revoked grants in the `revoked_grants` table
 - Token validation checks both tables for every protected request. If the server cannot read them, the token is treated as revoked
-- The token endpoint checks the same tables when it rotates a refresh token. If it cannot read them, it answers `server_error` instead of `invalid_grant`, so that the client keeps its refresh token and can retry. See [Server Errors](/docs/developer/oauth/refresh-token-rotation#server-errors)
+- The token endpoint checks the same tables when it rotates a refresh token. If it cannot read them, it answers `server_error` instead of `invalid_grant`, so that the client keeps its refresh token and can retry. See [Server Errors](/developer/oauth/refresh-token-rotation#server-errors)
 - A background task removes records that are no longer needed once an hour:
   - A `revoked_tokens` record is removed one day after the token's expiration time, which is well past the 3-second allowance for clock differences on Bearer tokens
   - A `revoked_grants` record is removed 31 days after the revocation, which is the 30-day refresh token lifetime plus one day. The period starts at the revocation and does not depend on the presented token, because rotation means the newest token of a grant can outlive any older one

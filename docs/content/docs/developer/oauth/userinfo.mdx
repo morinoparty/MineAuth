@@ -109,7 +109,7 @@ A failed request receives a `WWW-Authenticate` header as defined in RFC 6750 Sec
 | No token, or an `Authorization` scheme other than `Bearer` | 401 | `Bearer realm="example.com"` | `authentication_required` |
 | Expired, malformed, or revoked token | 401 | `Bearer realm="example.com", error="invalid_token", error_description="Token is not valid or has expired"` | `invalid_token` |
 
-The `realm` value is the `jwt.realm` setting described in the [server configuration](/docs/administrator/config/server).
+The `realm` value is the `jwt.realm` setting described in the [server configuration](/administrator/config/server).
 
 Earlier versions returned `invalid_token` for a request without a token, so clients that branch on the body `code` should also handle `authentication_required`.
 

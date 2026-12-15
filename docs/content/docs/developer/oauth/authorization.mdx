@@ -5,7 +5,7 @@ description: Authorization endpoint behavior, parameters, and validation order
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The authorization endpoint starts the Authorization Code flow with PKCE. It validates the request, displays the sign-in page, and redirects to the client with an authorization code after the player signs in with a passkey. When [remembered accounts](/docs/administrator/config/session) are enabled, the player can also authorize with an account that the browser remembers.
+The authorization endpoint starts the Authorization Code flow with PKCE. It validates the request, displays the sign-in page, and redirects to the client with an authorization code after the player signs in with a passkey. When [remembered accounts](/administrator/config/session) are enabled, the player can also authorize with an account that the browser remembers.
 
 ## Endpoint
 
@@ -75,7 +75,7 @@ A `passkey` submission that passes the checks above is then checked against the 
 
 The redirect also carries a `Retry-After` header with the wait in seconds. Browsers do not pass that header on to the client when they follow the redirect, so `error_description` states the wait as well.
 
-The client should show the player a message and start the flow again after the wait. See [Rate Limiting](/docs/administrator/config/rate-limit) for the limits.
+The client should show the player a message and start the flow again after the wait. See [Rate Limiting](/administrator/config/rate-limit) for the limits.
 
 ## prompt
 
@@ -117,7 +117,7 @@ User verification is requested as `preferred`, so a passkey sign-in without it i
 
 ## Authorization Page Forms
 
-The authorization page submits its forms as a native `POST` to the current URL. In addition to the request parameters above, each form sends the following fields. See [Customizing the Authorization Page](/docs/administrator/authorization-page#forms) for how a page builds them.
+The authorization page submits its forms as a native `POST` to the current URL. In addition to the request parameters above, each form sends the following fields. See [Customizing the Authorization Page](/administrator/authorization-page#forms) for how a page builds them.
 
 | Field | Description |
 |-------|-------------|
@@ -162,7 +162,7 @@ Players register passkeys on this page, starting from `/ma register` in game. It
 | `enroll_start` | `token` from the link, or `player_name` and `code` | Uses up the one-time link or code and displays the page with the options for `navigator.credentials.create()` |
 | `enroll_finish` | `credential` (JSON of `PublicKeyCredential.toJSON()`), `nickname` | Verifies and stores the passkey |
 
-The response is always the registration page. A form from another origin receives `403`, an unknown action `400`, and an `enroll_start` over the login limit `429`. See [Registration Page](/docs/administrator/authorization-page#registration-page) for the page data and the notices.
+The response is always the registration page. A form from another origin receives `403`, an unknown action `400`, and an `enroll_start` over the login limit `429`. See [Registration Page](/administrator/authorization-page#registration-page) for the page data and the notices.
 
 ## Unsupported Parameters
 

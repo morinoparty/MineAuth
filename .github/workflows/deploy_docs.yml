@@ -48,33 +48,28 @@ jobs:
   build:
     needs: [generate-dokka]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # configure-pages が Pages の設定 (公開 URL) を読むために必要
+      pages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
+      # GitHub Pages の公開パスを取得する
+      # カスタムドメインなら "" 、https://<owner>.github.io/<repo>/ なら "/<repo>" になる
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        name: Install pnpm
+      # Vite+ (vp)、Node (docs/.node-version)、pnpm (docs/package.json の packageManager) をまとめて入れ、
+      # lockfile を固定したまま docs の依存を install する。vp のバージョンは docs/pnpm-workspace.yaml の catalog から決まる
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
         with:
-          version: 10
-          run_install: false
-
-      # pnpm キャッシュの設定
-      - name: Get pnpm store directory
-        id: pnpm-cache
-        shell: bash
-        run: |
-          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_OUTPUT
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        name: Setup pnpm cache
-        with:
-          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
-          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-store-
+          working-directory: docs
+          node-version-file: .node-version # working-directory からの相対パス
+          cache: true # pnpm store を lockfile ごとにキャッシュ
+          run-install: |
+            args: ["--frozen-lockfile"]
 
       # Dokka artifacts をダウンロード
       - name: Download Dokka artifacts
@@ -83,13 +78,10 @@ jobs:
           name: dokka-output
           path: ./docs/public/dokka
 
-      - name: Install
-        working-directory: docs
-        run: |
-          pnpm install
-
       - name: Build
         working-directory: docs
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: |
           pnpm run build
 

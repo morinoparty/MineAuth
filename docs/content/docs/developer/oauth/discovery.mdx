@@ -84,7 +84,7 @@ The `roles` scope and its claim are backed by [LuckPerms](https://luckperms.net/
 | `end_session_endpoint` | RP-Initiated Logout endpoint URL (OIDC) |
 | `response_modes_supported` | Supported response modes. The authorization code is returned in the query string |
 | `request_uri_parameter_supported` | Always `false`. The `request_uri` parameter is not supported (the specification treats an omitted value as `true`) |
-| `prompt_values_supported` | `prompt` values accepted by the authorization endpoint (OpenID Connect Prompt Create 1.0). Always published, whether or not [remembered accounts](/docs/administrator/config/session) are enabled. `none` is accepted but always fails with `login_required`. See [prompt](./authorization#prompt) |
+| `prompt_values_supported` | `prompt` values accepted by the authorization endpoint (OpenID Connect Prompt Create 1.0). Always published, whether or not [remembered accounts](/administrator/config/session) are enabled. `none` is accepted but always fails with `login_required`. See [prompt](./authorization#prompt) |
 
 ## Configuration
 
@@ -103,7 +103,7 @@ For example, if the proxy forwards `https://api.example.com/main/*` to this serv
 The Discovery document is then available at `https://api.example.com/main/.well-known/openid-configuration`, as required by OpenID Connect Discovery 1.0.
 
 The same value is used as the `iss` claim of ID tokens and access tokens, so clients that check the issuer can verify tokens.
-See [Server Settings](/docs/administrator/config/server) for running multiple servers.
+See [Server Settings](/administrator/config/server) for running multiple servers.
 
 ## ID Token Signing Algorithm
 

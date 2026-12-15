@@ -5,7 +5,7 @@ description: Database record data reference
 
 ## UserAuthData (removed)
 
-Earlier versions stored player password hashes in the table `user_auth_data`. Player passwords have been replaced by passkeys, and at startup `DatabaseMigrator` runs `DROP TABLE IF EXISTS user_auth_data` in its own transaction. The statement is safe to repeat and safe when several servers start at the same time. The data cannot be restored. See [Upgrading from Player Passwords](/docs/administrator/config/passkey#upgrading-from-player-passwords).
+Earlier versions stored player password hashes in the table `user_auth_data`. Player passwords have been replaced by passkeys, and at startup `DatabaseMigrator` runs `DROP TABLE IF EXISTS user_auth_data` in its own transaction. The statement is safe to repeat and safe when several servers start at the same time. The data cannot be restored. See [Upgrading from Player Passwords](/administrator/config/passkey#upgrading-from-player-passwords).
 
 ---
 
@@ -26,7 +26,7 @@ Like the other timestamp columns on this page, `revoked_at` uses the local time 
 
 The refresh token grace period is measured from `revoked_at_ms` only, possibly by another server sharing the database. A timestamp column can be converted through the time zone of the JVM or of the database session when it is written and read, and a value that falls into a daylight saving time gap can be shifted by an hour. A number of milliseconds has no time zone, so it is not affected by either.
 
-At startup, `DatabaseMigrator` adds `revoked_at_ms` to an existing `revoked_tokens` table. The database user must be allowed to alter the table. Existing rows keep NULL, and so do rows written later by an earlier version of MineAuth that shares the database. Presenting a refresh token whose row has no `revoked_at_ms` again is treated as reuse (see [Refresh Token Rotation](/docs/developer/oauth/refresh-token-rotation#implementation-notes)).
+At startup, `DatabaseMigrator` adds `revoked_at_ms` to an existing `revoked_tokens` table. The database user must be allowed to alter the table. Existing rows keep NULL, and so do rows written later by an earlier version of MineAuth that shares the database. Presenting a refresh token whose row has no `revoked_at_ms` again is treated as reuse (see [Refresh Token Rotation](/developer/oauth/refresh-token-rotation#implementation-notes)).
 
 ---
 
@@ -120,7 +120,7 @@ Table for managing service account tokens. Stores metadata for JWT tokens issued
 
 ## BrowserSessions
 
-Table `browser_sessions` for browsers that remember signed-in accounts. See [Remembered Accounts](/docs/administrator/config/session). Times are stored as epoch milliseconds.
+Table `browser_sessions` for browsers that remember signed-in accounts. See [Remembered Accounts](/administrator/config/session). Times are stored as epoch milliseconds.
 
 | Column Name | Type | Example | Description |
 |-------------|------|---------|-------------|
@@ -210,7 +210,7 @@ Expired rows of `passkey_enrollment_tokens` are deleted by the same periodic cle
 
 ## PlayerCredentialStates
 
-Table `player_credential_state` for the time a player last changed credentials. `/ma passkey remove` and `/ma passkey reset` write it in the same transaction that removes the passkey. Access tokens, refresh tokens and authorization codes of the player issued at or before this time are rejected (see [Credential Changes](/docs/developer/oauth/refresh-token-rotation#credential-changes)). The value only moves forward, and rows are never deleted.
+Table `player_credential_state` for the time a player last changed credentials. `/ma passkey remove` and `/ma passkey reset` write it in the same transaction that removes the passkey. Access tokens, refresh tokens and authorization codes of the player issued at or before this time are rejected (see [Credential Changes](/developer/oauth/refresh-token-rotation#credential-changes)). The value only moves forward, and rows are never deleted.
 
 | Column Name | Type | Example | Description |
 |-------------|------|---------|-------------|

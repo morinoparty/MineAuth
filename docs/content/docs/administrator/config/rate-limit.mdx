@@ -40,7 +40,7 @@ The section is optional. A `config.json` without it uses the values shown above.
 | `tokenRequestsPerMinutePerIp` | number | `120` | Token requests per minute from one client address by public clients, counted after the client is identified |
 | `tokenRequestsPerMinutePerClient` | number | `600` | Token requests per minute by one confidential client, counted after it authenticates |
 | `loginAttemptsPerMinutePerIp` | number | `30` | Passkey sign-ins and registration link or code checks per minute from one client address |
-| `sessionActionsPerMinutePerIp` | number | `60` | Selections and removals of [remembered accounts](/docs/administrator/config/session) per minute from one client address |
+| `sessionActionsPerMinutePerIp` | number | `60` | Selections and removals of [remembered accounts](/administrator/config/session) per minute from one client address |
 
 A value of `0` or less turns off that one limit.
 
@@ -148,7 +148,7 @@ Each Argon2id verification of a client secret allocates tens of megabytes, and t
 
 The cap covers client secret verification at the token, revocation, and introspection endpoints. Each client address also has a [share of the cap](#share-per-client-address). A request waits up to about 2 seconds for a free slot and is then refused without evaluating the credentials:
 
-The endpoints respond with `503 Service Unavailable`, `Retry-After: 1`, and `temporarily_unavailable`. See [Error Responses](/docs/developer/oauth/error-responses#server-busy).
+The endpoints respond with `503 Service Unavailable`, `Retry-After: 1`, and `temporarily_unavailable`. See [Error Responses](/developer/oauth/error-responses#server-busy).
 
 A refused request is not counted as a failure by any backoff.
 
@@ -184,7 +184,7 @@ Content-Type: application/json
 }
 ```
 
-A passkey sign-in that is limited redirects to the validated `redirect_uri` with `error=temporarily_unavailable`, as described in [Error Responses](/docs/developer/oauth/error-responses#authorization-endpoint-errors). A registration link or code check that is limited responds with `429 Too Many Requests` and displays the registration page again with a message.
+A passkey sign-in that is limited redirects to the validated `redirect_uri` with `error=temporarily_unavailable`, as described in [Error Responses](/developer/oauth/error-responses#authorization-endpoint-errors). A registration link or code check that is limited responds with `429 Too Many Requests` and displays the registration page again with a message.
 
 Limited requests do not log a warning, so a flood of requests does not become a flood of log lines. Each one records `mineauth.oauth.error_code` on its trace span. The HTTP access log also leaves out `429` responses. A limited sign-in is answered with a redirect, which appears in the access log like any other redirect.
 

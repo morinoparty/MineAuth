@@ -5,7 +5,7 @@ description: Passkey (WebAuthn) sign-in and upgrading from player passwords
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-Players sign in on the authorization page with a passkey (WebAuthn). It is the only way to sign in. Player passwords no longer exist. See [Signing In](/docs/administrator/player-sign-in) for the steps that players follow.
+Players sign in on the authorization page with a passkey (WebAuthn). It is the only way to sign in. Player passwords no longer exist. See [Signing In](/administrator/player-sign-in) for the steps that players follow.
 
 <Callout type="error" title="Upgrading from a version with player passwords">
   The upgrade deletes every player password and cannot be undone. Read [Upgrading from Player Passwords](#upgrading-from-player-passwords) before you install this version.
@@ -71,7 +71,7 @@ Passkeys do not work with server.baseUrl (http://api.example.com): it must use h
 
 ## Rate Limits
 
-Passkey sign-in and registration use the login limits described in [Rate Limiting](/docs/administrator/config/rate-limit).
+Passkey sign-in and registration use the login limits described in [Rate Limiting](/administrator/config/rate-limit).
 
 | Action | Limit |
 |--------|-------|
@@ -88,11 +88,11 @@ Passkeys are stored in the following tables, which MineAuth creates automaticall
 - `passkey_credentials`
 - `passkey_enrollment_tokens`
 
-With MySQL, every server that uses the same database shares passkeys and registration links. Expired registration links are deleted by the periodic cleanup. See [Database](/docs/contributer/record/db) for the columns.
+With MySQL, every server that uses the same database shares passkeys and registration links. Expired registration links are deleted by the periodic cleanup. See [Database](/contributer/record/db) for the columns.
 
 The `login_approvals` table of earlier versions, which held short-lived codes for approving a sign-in in game, is no longer used. MineAuth drops it at startup.
 
-Removing a passkey with `/ma passkey remove` or `/ma passkey reset` also removes the player from every browser that remembers the player. See [Remembered Accounts](/docs/administrator/config/session#removing-passkeys). It also stops every access token and refresh token the player received before the removal. The time of the removal is kept in the `player_credential_state` table. See [Credential Changes](/docs/developer/oauth/refresh-token-rotation#credential-changes).
+Removing a passkey with `/ma passkey remove` or `/ma passkey reset` also removes the player from every browser that remembers the player. See [Remembered Accounts](/administrator/config/session#removing-passkeys). It also stops every access token and refresh token the player received before the removal. The time of the removal is kept in the `player_credential_state` table. See [Credential Changes](/developer/oauth/refresh-token-rotation#credential-changes).
 
 ## Upgrading from Player Passwords
 
@@ -104,13 +104,13 @@ This version removes player passwords. Plan the upgrade as follows.
 
 1. **Upgrade every server that shares the database at the same time.** A server that still runs an earlier version reads `user_auth_data`, which no longer exists after the first upgraded server starts, so password sign-in fails there.
 2. **Check `server.baseUrl`.** It must use https with a domain name, as described in [https Requirement](#https-requirement). Otherwise no player can sign in.
-3. **Rebuild custom authorization pages.** A `plugins/MineAuth/web/authorize.html` built for an earlier version is ignored with a warning, and the bundled page is used instead. Rebuild it from the current template. See [Customizing the Authorization Page](/docs/administrator/authorization-page#requirements-for-the-custom-page).
-4. **Tell players to register again.** Every player must create a passkey with `/ma register` before signing in. See [Signing In](/docs/administrator/player-sign-in).
+3. **Rebuild custom authorization pages.** A `plugins/MineAuth/web/authorize.html` built for an earlier version is ignored with a warning, and the bundled page is used instead. Rebuild it from the current template. See [Customizing the Authorization Page](/administrator/authorization-page#requirements-for-the-custom-page).
+4. **Tell players to register again.** Every player must create a passkey with `/ma register` before signing in. See [Signing In](/administrator/player-sign-in).
 
 The `/ma change` command is removed. The `password` section of `config.json`, including the pepper, is ignored. OAuth clients and issued tokens are not affected by the upgrade.
 
 ## Related Pages
 
-- [Signing In](/docs/administrator/player-sign-in) - Steps and commands for players
-- [Authorization Endpoint](/docs/developer/oauth/authorization) - Form actions and `amr` values
-- [Customizing the Authorization Page](/docs/administrator/authorization-page) - Template requirements and the registration page
+- [Signing In](/administrator/player-sign-in) - Steps and commands for players
+- [Authorization Endpoint](/developer/oauth/authorization) - Form actions and `amr` values
+- [Customizing the Authorization Page](/administrator/authorization-page) - Template requirements and the registration page

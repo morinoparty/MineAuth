@@ -32,7 +32,7 @@ Each successful refresh request performs the following steps:
 3. The token's player is checked. A token issued before the player last removed a passkey is rejected with `invalid_grant` (see [Credential Changes](#credential-changes))
 4. The token itself is checked. A refresh token that was already rotated or revoked is rejected with `invalid_grant` (see [Reuse Detection](#reuse-detection))
 5. A new access token and a new refresh token are signed in the same grant
-6. The old refresh token is added to the revocation list. If another request added it first, for example a concurrent rotation on another server or a call to the [revocation endpoint](/docs/developer/oauth/revoke), the signed tokens are discarded and the request is rejected with `invalid_grant`
+6. The old refresh token is added to the revocation list. If another request added it first, for example a concurrent rotation on another server or a call to the [revocation endpoint](/developer/oauth/revoke), the signed tokens are discarded and the request is rejected with `invalid_grant`
 7. The new tokens are returned
 
 The old refresh token is recorded as used only after the new tokens have been signed. A request that fails before that step, for example because a token could not be signed, leaves the old refresh token unused, so the client can retry with it. A response lost after that step is covered by the [reuse grace period](#reuse-grace-period).
@@ -64,7 +64,7 @@ Three events revoke a grant:
 
 - A refresh token is presented again after the grace period ([Reuse Detection](#reuse-detection))
 - An authorization code is presented again by the client it was issued to ([Authorization Code Replay](#authorization-code-replay))
-- A client revokes a refresh token through the [revocation endpoint](/docs/developer/oauth/revoke)
+- A client revokes a refresh token through the [revocation endpoint](/developer/oauth/revoke)
 
 ### Tokens Without a Grant
 
@@ -103,7 +103,7 @@ Reuse within the grace period is not treated as misuse and revokes nothing. The 
 
 ### Interaction with Explicit Revocation
 
-Tokens revoked through the [revocation endpoint](/docs/developer/oauth/revoke) are not eligible for the grace period. Revoking a refresh token removes its cached response and revokes its grant, so after refresh token `R1` is rotated into `R2`, revoking either of them makes the next request with `R1` fail with `invalid_grant`, even within the 60 seconds.
+Tokens revoked through the [revocation endpoint](/developer/oauth/revoke) are not eligible for the grace period. Revoking a refresh token removes its cached response and revokes its grant, so after refresh token `R1` is rotated into `R2`, revoking either of them makes the next request with `R1` fail with `invalid_grant`, even within the 60 seconds.
 
 A revocation can also arrive while the same token is being rotated. If the revocation is recorded before the rotation records the old token as used, the rotation is rejected with `invalid_grant` and its new tokens are never returned.
 
@@ -114,7 +114,7 @@ When a player removes a passkey with `/ma passkey remove` or `/ma passkey reset 
 - The token endpoint rejects such a refresh token with `invalid_grant`, even within the [grace period](#reuse-grace-period)
 - The token endpoint rejects an authorization code issued before the removal with `invalid_grant`, the same response as for an unknown code, so it cannot be exchanged for new tokens
 - Bearer authentication rejects such an access token
-- The [introspection endpoint](/docs/developer/oauth/introspect) reports such a token as `active: false`
+- The [introspection endpoint](/developer/oauth/introspect) reports such a token as `active: false`
 
 A token's issue time is taken from its `iat` claim, which has a precision of one second. A token issued in the same second as the removal cannot be ordered against it, so it is treated as issued before the removal and rejected. A player who signs in again within that second has to sign in once more.
 
@@ -146,7 +146,7 @@ In every case the response is the same `invalid_grant` as for an unknown code:
 - Restarting a server clears both. A used authorization code then counts as an unknown code, which is still denied but no longer revokes the grant. A refresh token rotated less than 60 seconds before the restart no longer has a cached response, so presenting it again is denied with `invalid_grant` without revoking the grant. The same applies when a retry reaches a different server than the one that rotated the token
 - Revoked tokens and revoked grants are stored in the database, so they survive restarts and apply to all servers using that database
 - The time a token was recorded as used is written by the server that rotated it, as milliseconds since the Unix epoch, which carry no time zone. Servers that share a database may run in different time zones, and neither their time zones, the database's time zone, nor a daylight saving time change shifts the grace period. The servers' clocks must still be synchronized, for example with NTP. Clock differences between servers shift the grace period for requests that reach another server by the same amount
-- The `revoked_at` column of the `revoked_tokens` table holds the same time in the local time of the server that wrote it, for reading the table. It is not used for the grace period (see [Database](/docs/contributer/record/db#revokedtokens))
+- The `revoked_at` column of the `revoked_tokens` table holds the same time in the local time of the server that wrote it, for reading the table. It is not used for the grace period (see [Database](/contributer/record/db#revokedtokens))
 - Earlier versions did not record the time in milliseconds. A refresh token used before the upgrade to this version, or used by a server that still runs an earlier version and shares the database, has no recorded time. Presenting that token again is treated as reuse and revokes its grant, even within 60 seconds of its rotation. Upgrade every server that shares a database at the same time. Otherwise, when an older server rotates a token and the response is lost, the client's retry on an upgraded server ends its own session
 - Failed rotations are not cached, so a subsequent request can retry the rotation
 - The grace period replay returns the same `Cache-Control: no-store` headers as a normal token response
