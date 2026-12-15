@@ -18,7 +18,7 @@
         "fumadocs-core": "16.20.4",
         "fumadocs-mdx": "16.1.2",
         "fumadocs-ui": "16.20.4",
-        "lucide-react": "^1.87.0",
+        "lucide-react": "^1.90.0",
         "mermaid": "^11.17.2",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
