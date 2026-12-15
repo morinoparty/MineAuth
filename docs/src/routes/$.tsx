@@ -48,7 +48,7 @@ function Content({ path }: { path: string }) {
         <DocsPage toc={toc} tableOfContent={{ style: "clerk" }}>
             <DocsTitle>{page.title}</DocsTitle>
             <DocsDescription>{page.description}</DocsDescription>
-            <PageActions path={path} title={page.title} />
+            <PageActions path={path} title={page.title ?? path} />
             <DocsBody>
                 <MDX components={useMDXComponents()} />
             </DocsBody>
