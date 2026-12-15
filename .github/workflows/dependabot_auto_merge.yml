@@ -1,22 +1,76 @@
 name: Dependabot auto-merge
-on: pull_request_target
+
+# Dependabot の PR を、Check pull request (ビルド・テスト・docs のチェック) と preview.yml (ビルド・in-game テスト・docs のビルド) が同じコミットですべて成功してから squash マージする。
+# gh pr merge --auto には頼らず、対象のワークフローのどれかが終わるたびに、すべてが成功しているかを確かめてからマージする。
+# workflow_run は既定のブランチのワークフロー定義で動き、PR のコードはチェックアウトも実行もしない。
+on:
+  workflow_run:
+    workflows: ["Check pull request", "preview.yml"]
+    types: [completed]
 
 permissions:
   pull-requests: write
   contents: write
+  # マージ後にデプロイのワークフローを起動する
+  actions: write
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
 
 jobs:
-  dependabot:
+  merge:
     runs-on: ubuntu-latest
-    if: ${{ github.actor == 'dependabot[bot]' }}
+    timeout-minutes: 5
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     steps:
-      - name: Dependabot metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-        with:
-          github-token: '${{ secrets.GITHUB_TOKEN }}'
-      - name: Enable auto-merge for Dependabot PRs
-        run: gh pr merge --auto --merge "$PR_URL"
+      - name: Merge when every required workflow passed
         env:
-          PR_URL: ${{github.event.pull_request.html_url}}
-          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+
+          pr=$(gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:$HEAD_BRANCH" \
+            --jq '[.[] | select(.user.login == "dependabot[bot]")][0].number // empty')
+          if [ -z "$pr" ]; then
+            echo "No open Dependabot PR for $HEAD_BRANCH"
+            exit 0
+          fi
+          pr_sha=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)
+          if [ "$pr_sha" != "$HEAD_SHA" ]; then
+            echo "PR #$pr head is $pr_sha, not $HEAD_SHA; a newer run will decide"
+            exit 0
+          fi
+
+          # どのワークフローも、このコミットでの最新の実行が success であること
+          for wf in check_pull_request.yml preview.yml; do
+            conclusion=$(gh api "repos/$REPO/actions/workflows/$wf/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=1" \
+              --jq '.workflow_runs[0].conclusion // "missing"')
+            echo "$wf: $conclusion"
+            if [ "$conclusion" != "success" ]; then
+              echo "Not merging PR #$pr yet"
+              exit 0
+            fi
+          done
+
+          # マージが拒否されたら (必須チェックの不足など) このジョブを失敗させる
+          gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
+
+          # GITHUB_TOKEN によるマージは既定のブランチへの push のワークフローを起動しないため、
+          # 変更したパスに応じて、push で動くデプロイを手動実行と同じ形で起動する
+          files=$(gh pr view "$pr" --repo "$REPO" --json files --jq '.files[].path')
+          if grep -qE '^docs/' <<<"$files"; then
+            gh workflow run deploy_docs.yml --repo "$REPO" --ref master
+            echo "Dispatched deploy_docs.yml"
+          fi
+          if grep -qE '^(templates/morinoparty-authorize/|\.github/workflows/deploy_authorize_page\.yml$)' <<<"$files"; then
+            gh workflow run deploy_authorize_page.yml --repo "$REPO" --ref master
+            echo "Dispatched deploy_authorize_page.yml"
+          fi

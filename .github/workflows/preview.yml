@@ -253,7 +253,7 @@ jobs:
           cache-read-only: true
 
       # Xvfb・xdotool・xmodmap を入れ、FUKUROU_WORK_DIR を設定して Paper の JAR などのキャッシュを復元する
-      - uses: morinoparty/fukurou/setup@b7f0e821082ee89ac84464be00179cddbab847a3 # v3.0.0
+      - uses: morinoparty/fukurou/setup@5c6d193e67962d17d47b8e5920f6759e1bcebb02 # v3.0.1
         with:
           minecraft-version: ${{ env.MINECRAFT_VERSION }}
 
@@ -307,7 +307,7 @@ jobs:
 
       # Vite+ (vp)、Node (docs/.node-version)、pnpm (docs/package.json の packageManager) をまとめて入れ、
       # lockfile を固定したまま docs の依存を install する。vp のバージョンは docs/pnpm-workspace.yaml の catalog から決まる
-      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
         with:
           working-directory: docs
           node-version-file: .node-version # working-directory からの相対パス
@@ -393,7 +393,7 @@ jobs:
       # fukurou-paper-* の成果物から 1 枚のビューアーを作る。ほかのレポートと同じ S3 の場所へ下のステップで上げるので、ここでは公開しない
       - name: Build fukurou viewer
         continue-on-error: true
-        uses: morinoparty/fukurou/ui@b7f0e821082ee89ac84464be00179cddbab847a3 # v3.0.0
+        uses: morinoparty/fukurou/ui@5c6d193e67962d17d47b8e5920f6759e1bcebb02 # v3.0.1
         with:
           title: ${{ env.PROJECT_NAME }} in-game tests
           output-dir: ${{ github.workspace }}/upload/fukurou
