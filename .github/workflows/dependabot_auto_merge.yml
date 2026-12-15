@@ -11,8 +11,8 @@ on:
 permissions:
   pull-requests: write
   contents: write
-  # マージ後にデプロイのワークフローを起動する
-  actions: write
+  # ワークフローの実行結果を読む
+  actions: read
 
 concurrency:
   group: dependabot-auto-merge-${{ github.event.workflow_run.head_sha }}
@@ -28,9 +28,23 @@ jobs:
       github.event.workflow_run.actor.login == 'dependabot[bot]' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     steps:
+      # GITHUB_TOKEN ではなく GitHub App のトークンでマージする。App には workflows 権限があるので
+      # .github/workflows を変える PR もマージでき、GITHUB_TOKEN と違ってマージの push で
+      # 既定のブランチの push のワークフロー (docs のデプロイなど) も起動する
+      - name: Create a GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.MORINOPARTY_MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MORINOPARTY_MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
       - name: Merge when every required workflow passed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MERGE_TOKEN: ${{ steps.app-token.outputs.token }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
@@ -49,14 +63,6 @@ jobs:
             exit 0
           fi
 
-          # GITHUB_TOKEN には workflows 権限がなく、.github/workflows を変える PR をマージできない
-          # (マージが拒否されて失敗する) ので、人がマージするよう通知だけ出す
-          changed=$(gh pr view "$pr" --repo "$REPO" --json files --jq '.files[].path')
-          if grep -q '^\.github/workflows/' <<<"$changed"; then
-            echo "::notice::PR #$pr changes .github/workflows; GITHUB_TOKEN cannot merge it, so merge it by hand"
-            exit 0
-          fi
-
           # どのワークフローも、このコミットでの最新の実行が success であること
           for wf in check_pull_request.yml preview.yml; do
             conclusion=$(gh api "repos/$REPO/actions/workflows/$wf/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=1" \
@@ -69,16 +75,4 @@ jobs:
           done
 
           # マージが拒否されたら (必須チェックの不足など) このジョブを失敗させる
-          gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
-
-          # GITHUB_TOKEN によるマージは既定のブランチへの push のワークフローを起動しないため、
-          # 変更したパスに応じて、push で動くデプロイを手動実行と同じ形で起動する
-          files=$(gh pr view "$pr" --repo "$REPO" --json files --jq '.files[].path')
-          if grep -qE '^docs/' <<<"$files"; then
-            gh workflow run deploy_docs.yml --repo "$REPO" --ref master
-            echo "Dispatched deploy_docs.yml"
-          fi
-          if grep -qE '^(templates/morinoparty-authorize/|\.github/workflows/deploy_authorize_page\.yml$)' <<<"$files"; then
-            gh workflow run deploy_authorize_page.yml --repo "$REPO" --ref master
-            echo "Dispatched deploy_authorize_page.yml"
-          fi
+          GH_TOKEN="$MERGE_TOKEN" gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
