@@ -39,7 +39,7 @@ description: HTTP server, SSL, JWT, and OAuth configuration
 
 | Key | Type | Required | Description |
 |-----|------|----------|-------------|
-| `baseUrl` | string | Yes | Public URL of this server. It is used as the OIDC `issuer`, the `iss` claim of issued tokens, and the prefix of every endpoint published in OIDC Discovery. Set it to the proxy URL, including any path prefix, if you use a reverse proxy. Its host is also the passkey RP ID. See [Base URL Requirements](#base-url-requirements) and [Passkeys](/docs/administrator/config/passkey#rp-id-and-origin) |
+| `baseUrl` | string | Yes | Public URL of this server. It is used as the OIDC `issuer`, the `iss` claim of issued tokens, and the prefix of every endpoint published in OIDC Discovery. Set it to the proxy URL, including any path prefix, if you use a reverse proxy. Its host is also the passkey RP ID. See [Base URL Requirements](#base-url-requirements) and [Passkeys](/administrator/config/passkey#rp-id-and-origin) |
 | `port` | number | Yes | HTTP server port number |
 | `ssl` | object | No | SSL configuration (optional) |
 | `emailFormat` | string | No | Email address format for OIDC email scope. Supports `<uuid>` and `<username>` placeholders |
@@ -58,7 +58,7 @@ OpenID Connect defines the issuer as a URL that uses the https scheme and has no
 | URL with a query or fragment, including an empty one | `https://api.example.com?tenant=a` | Rejected |
 | URL that cannot be parsed, has no scheme, or has no host | `api.example.com` | Rejected |
 
-Passkeys have a stricter requirement than the table above. They work only with https and a domain name, or with `localhost`. With an http URL on any other host, or with an IP address, players cannot sign in at all. See [https Requirement](/docs/administrator/config/passkey#https-requirement).
+Passkeys have a stricter requirement than the table above. They work only with https and a domain name, or with `localhost`. With an http URL on any other host, or with an IP address, players cannot sign in at all. See [https Requirement](/administrator/config/passkey#https-requirement).
 
 A rejected value stops loading with an error that names the problem.
 
@@ -228,9 +228,9 @@ To call the API of one server with a token issued by another server:
 
 MineAuth verifies Bearer tokens with its local public key, so it does not need to fetch the JWK Set over HTTP.
 
-Rate limits count requests per client address, and MineAuth reads that address from `X-Forwarded-For` only when the connection comes from a trusted proxy. The default covers loopback and private addresses, so a proxy on a public address must be added to `rateLimit.trustedProxies`. Limits also apply to each server separately. See [Reverse Proxy Setup](/docs/administrator/config/rate-limit#reverse-proxy-setup).
+Rate limits count requests per client address, and MineAuth reads that address from `X-Forwarded-For` only when the connection comes from a trusted proxy. The default covers loopback and private addresses, so a proxy on a public address must be added to `rateLimit.trustedProxies`. Limits also apply to each server separately. See [Reverse Proxy Setup](/administrator/config/rate-limit#reverse-proxy-setup).
 
-A TCP tunnel or port forwarder, such as playit.gg, frp, ngrok tcp, `ssh -R`, or socat, does not add `X-Forwarded-For`, and neither does Docker's userland proxy for IPv6 clients. When one of these connects from the same host or a private network, the default `trustedProxies` makes all players share one counter and lets clients choose the address they are counted under. Set `rateLimit.trustedProxies` to `[]` or to the exact address of your reverse proxy. See [TCP Tunnels and Port Forwarders](/docs/administrator/config/rate-limit#tcp-tunnels-and-port-forwarders).
+A TCP tunnel or port forwarder, such as playit.gg, frp, ngrok tcp, `ssh -R`, or socat, does not add `X-Forwarded-For`, and neither does Docker's userland proxy for IPv6 clients. When one of these connects from the same host or a private network, the default `trustedProxies` makes all players share one counter and lets clients choose the address they are counted under. Set `rateLimit.trustedProxies` to `[]` or to the exact address of your reverse proxy. See [TCP Tunnels and Port Forwarders](/administrator/config/rate-limit#tcp-tunnels-and-port-forwarders).
 
 ## OAuth Configuration
 

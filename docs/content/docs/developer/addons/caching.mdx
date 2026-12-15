@@ -68,4 +68,4 @@ Keeping the ETag and the body consistent is the handler's responsibility. The si
 
 Supported now: `Cache-Control`, `ETag`, extra response headers, and conditional GET via `If-None-Match`.
 
-Not yet supported: `If-Modified-Since` / `Last-Modified`, `If-Match` / `412 Precondition Failed`, and a lazy body thunk (intentionally omitted — a lambda supplied by a shaded addon would cross the class-loader boundary the same way [issue #378](/docs/developer/addons/serialization) describes).
+Not yet supported: `If-Modified-Since` / `Last-Modified`, `If-Match` / `412 Precondition Failed`, and a lazy body thunk (intentionally omitted — a lambda supplied by a shaded addon would cross the class-loader boundary the same way [issue #378](/developer/addons/serialization) describes).

@@ -261,7 +261,7 @@ Authentication and routing failures produce JSON error responses with a machine-
 | 404 | `not_found` | No endpoint matches the request path |
 | 405 | `method_not_allowed` | Path matches, but not with this HTTP method |
 
-Handlers can return their own codes via `HttpError(status, message, code, details)` or the `fail()` helper — see [Registering Handlers](/docs/developer/addons/register-handler#error-handling).
+Handlers can return their own codes via `HttpError(status, message, code, details)` or the `fail()` helper — see [Registering Handlers](/developer/addons/register-handler#error-handling).
 
 ### WWW-Authenticate Header
 
@@ -277,7 +277,7 @@ Authentication and authorization failures carry a `WWW-Authenticate` header as d
 | Permission check failed | 403 | `access_denied` | `Bearer realm="example.com", error="insufficient_scope", error_description="..."` |
 | `@PlayerParam` access policy denied the target | 403 | `access_denied` | `Bearer realm="example.com", error="insufficient_scope", error_description="..."` |
 
-The `realm` value is the `jwt.realm` setting described in the [server configuration](/docs/administrator/config/server). The token type, permission, and access policy failures omit the `scope` attribute because requesting another scope cannot resolve them, and permission names appear only in the server logs.
+The `realm` value is the `jwt.realm` setting described in the [server configuration](/administrator/config/server). The token type, permission, and access policy failures omit the `scope` attribute because requesting another scope cannot resolve them, and permission names appear only in the server logs.
 
 An `HttpError` with status 401 or 403 from a handler, whether thrown or returned as `Left`, keeps its message, code, and details in the body, and MineAuth adds the header:
 

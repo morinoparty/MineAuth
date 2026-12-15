@@ -1,16 +1,18 @@
 # Dependencies
 node_modules/
 
-# Build output
-.next/
+# Build output (公開するのは out/ のみ)
 out/
+dist/
+.output/
 
 # Generated source
 .source/
+.tanstack/
+styled-system/
 
 # Generated docs (CI-generated)
 public/dokka/
-public/openapi/
 
 # Generated mpm repository index (built from docs/mpm/plugins/)
 public/mpm/

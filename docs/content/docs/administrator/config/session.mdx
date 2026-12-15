@@ -97,7 +97,7 @@ The feature changes how several endpoints behave, and remembered accounts are sh
 2. Set `enabled` to `true` on the servers that should offer the account chooser, and run `/mineauth reload`.
 
 <Callout type="error" title="Upgrade every server before enabling">
-  A server that runs an earlier version does not know about passkeys, so it cannot remove remembered accounts when a player removes a passkey. Its password sign-in also fails once `user_auth_data` is dropped. Upgrade every server that shares the database together, as described in [Upgrading from Player Passwords](/docs/administrator/config/passkey#upgrading-from-player-passwords).
+  A server that runs an earlier version does not know about passkeys, so it cannot remove remembered accounts when a player removes a passkey. Its password sign-in also fails once `user_auth_data` is dropped. Upgrade every server that shares the database together, as described in [Upgrading from Player Passwords](/administrator/config/passkey#upgrading-from-player-passwords).
 </Callout>
 
 ## Removing Passkeys
@@ -118,10 +118,10 @@ Set `avatarMode` to `"none"` to avoid any request to an external host.
 
 ## Rate Limit
 
-Selecting or removing a remembered account is limited per client address by `rateLimit.sessionActionsPerMinutePerIp`. See [Rate Limiting](/docs/administrator/config/rate-limit).
+Selecting or removing a remembered account is limited per client address by `rateLimit.sessionActionsPerMinutePerIp`. See [Rate Limiting](/administrator/config/rate-limit).
 
 ## Related Pages
 
-- [Authorization Endpoint](/docs/developer/oauth/authorization) - `prompt`, `max_age`, `login_hint`, and the form fields
-- [End Session Endpoint](/docs/developer/oauth/end-session) - Removing an account at logout
-- [Customizing the Authorization Page](/docs/administrator/authorization-page) - Adding the account chooser to a custom page
+- [Authorization Endpoint](/developer/oauth/authorization) - `prompt`, `max_age`, `login_hint`, and the form fields
+- [End Session Endpoint](/developer/oauth/end-session) - Removing an account at logout
+- [Customizing the Authorization Page](/administrator/authorization-page) - Adding the account chooser to a custom page

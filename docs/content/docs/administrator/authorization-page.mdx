@@ -40,7 +40,7 @@ Ignoring plugins/MineAuth/web/authorize.html because it does not support passkey
 ```
 
 <Callout type="warn" title="Rebuild pages made for earlier versions">
-  A custom page made for a version with player passwords is ignored after the upgrade. Adding the `<meta>` element alone is not enough, because the page must also implement passkey sign-in and the registration page. Rebuild it from the current template in `core/src/main/frontend/`. See [Upgrading from Player Passwords](/docs/administrator/config/passkey#upgrading-from-player-passwords).
+  A custom page made for a version with player passwords is ignored after the upgrade. Adding the `<meta>` element alone is not enough, because the page must also implement passkey sign-in and the registration page. Rebuild it from the current template in `core/src/main/frontend/`. See [Upgrading from Player Passwords](/administrator/config/passkey#upgrading-from-player-passwords).
 </Callout>
 
 The same file renders two pages, and the `page` field of the data tells them apart.
@@ -50,7 +50,7 @@ The same file renders two pages, and the `page` field of the data tells them apa
 | `authorize` | `<baseUrl>/oauth2/authorize` | See [Authorization Page Data](#authorization-page-data) |
 | `enroll` | `<baseUrl>/passkey/enroll` | See [Registration Page](#registration-page) |
 
-The data format is the same as for the bundled page. See [Authorization Page](/docs/contributer/frontend) for how the bundled page reads it.
+The data format is the same as for the bundled page. See [Authorization Page](/contributer/frontend) for how the bundled page reads it.
 
 The page should also satisfy the following points.
 
@@ -71,7 +71,7 @@ Besides the authorization request (`clientId`, `clientName`, `redirectUri`, `res
 | Field | Type | Description |
 |-------|------|-------------|
 | `passkeyOptions` | object | Options for `navigator.credentials.get()`, in the `PublicKeyCredentialRequestOptionsJSON` format: `challenge`, `rpId`, `timeout`, `userVerification`, and an empty `allowCredentials` |
-| `accounts` | array | Accounts remembered in this browser. Absent when [remembered accounts](/docs/administrator/config/session) are disabled or no account is remembered |
+| `accounts` | array | Accounts remembered in this browser. Absent when [remembered accounts](/administrator/config/session) are disabled or no account is remembered |
 | `accounts[].slot` | string | Identifier to send back as `account`. The data never contains a player UUID |
 | `accounts[].name` | string | Player name |
 | `accounts[].pictureUrl` | string | URL of the player's head. Absent when `session.avatarMode` is `"none"` |
@@ -95,7 +95,7 @@ Every form must contain the hidden fields `client_id`, `redirect_uri`, `response
 | Select an account | `mineauth_action=select_account`, `account`, `csrf_token` |
 | Remove an account | `mineauth_action=forget_account`, `account`, `csrf_token` |
 
-See [Authorization Page Forms](/docs/developer/oauth/authorization#authorization-page-forms) for how MineAuth handles each submission.
+See [Authorization Page Forms](/developer/oauth/authorization#authorization-page-forms) for how MineAuth handles each submission.
 
 ### Passkey Sign-in
 

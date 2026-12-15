@@ -123,7 +123,7 @@ suspend fun getBalance(@PlayerParam("player") player: OfflinePlayer): BalanceRes
 | `permission` | String | Required permission node (empty string = authentication only, no permission check). Evaluated only for user tokens; offline players are evaluated through LuckPerms (a hard dependency of MineAuth). User tokens must also carry the `plugin` scope, otherwise the request fails with `403 insufficient_scope` |
 | `callers` | Array&lt;CallerType&gt; | Token types allowed to call the endpoint. Defaults to `[CallerType.USER]`; service tokens must be opted in explicitly with `[CallerType.USER, CallerType.SERVICE]` |
 
-See the [Authentication Guide](/docs/developer/addons/authentication) for details.
+See the [Authentication Guide](/developer/addons/authentication) for details.
 
 ---
 
@@ -184,7 +184,7 @@ suspend fun search(@QueryMap params: Map<String, String>): SearchResult
 
 ### @Body
 
-Extracts and deserializes the JSON request body. The type must be `@Serializable`; the serializer is resolved and validated at registration time. See [Serialization & Class Loaders](/docs/developer/addons/serialization) for how this works when your addon bundles its own kotlinx-serialization runtime.
+Extracts and deserializes the JSON request body. The type must be `@Serializable`; the serializer is resolved and validated at registration time. See [Serialization & Class Loaders](/developer/addons/serialization) for how this works when your addon bundles its own kotlinx-serialization runtime.
 
 ```kotlin
 @Post("/shops")
@@ -258,7 +258,7 @@ suspend fun getBalance(@PlayerParam("player") player: OfflinePlayer): BalanceRes
 | `SELF_OR_SERVICE` (default) | Own data only | Any player |
 | `ANY_AUTHENTICATED` | Any player | Any player |
 
-See the [Authentication Guide](/docs/developer/addons/authentication) for details.
+See the [Authentication Guide](/developer/addons/authentication) for details.
 
 ---
 

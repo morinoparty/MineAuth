@@ -27,7 +27,7 @@ sequenceDiagram
 
 ## Prerequisites
 
-- OAuth client created in MineAuth ([Quick Start Guide](/docs/administrator/quick-start))
+- OAuth client created in MineAuth ([Quick Start Guide](/administrator/quick-start))
 - MineAuth server accessible from your web application
 - Node.js project with better-auth installed
 
@@ -130,7 +130,7 @@ genericOAuth({
 }),
 ```
 
-A Confidential client can log users in without any extra setup. To also call the [token introspection endpoint](/docs/developer/oauth/introspect), a server administrator must grant it the permission with `/ma client introspection allow <clientId>`, which requires `mineauth.client.introspection`. Without it, the endpoint responds with `403 unauthorized_client`.
+A Confidential client can log users in without any extra setup. To also call the [token introspection endpoint](/developer/oauth/introspect), a server administrator must grant it the permission with `/ma client introspection allow <clientId>`, which requires `mineauth.client.introspection`. Without it, the endpoint responds with `403 unauthorized_client`.
 
 ## Framework Integration
 
@@ -201,7 +201,7 @@ After authentication, you can access user information including:
 | `name` | Minecraft username |
 | `email` | Email address (if configured) |
 
-See [Userinfo Endpoint](/docs/developer/oauth/userinfo) for more details.
+See [Userinfo Endpoint](/developer/oauth/userinfo) for more details.
 
 ## Redirect URI Patterns
 
@@ -227,7 +227,7 @@ Because `http` and `https` values are also evaluated as regular expressions, an 
 
 ### Pattern Registration Rules
 
-A value that cannot be read as a URI with a host is treated as a regular expression pattern. The following rules are checked at registration, in addition to the [redirect URI rules](/docs/administrator/quick-start#redirect-uri-rules):
+A value that cannot be read as a URI with a host is treated as a regular expression pattern. The following rules are checked at registration, in addition to the [redirect URI rules](/administrator/quick-start#redirect-uri-rules):
 
 - A pattern must start with `https://`, or with `http://` followed by a loopback host. A leading `^` is allowed. Prefixes such as `https?://` and `httpx` are rejected.
 - In an `http://` pattern, the loopback host must be written literally as `localhost`, `127\.0\.0\.1`, or `\[::1\]`. An optional port written as digits, `:\d+`, `:[0-9]+`, or an optional group such as `(:\d+)?` may follow. After that, the pattern must end or continue with a `/` that is not optional. For example, `http://localhost:\d+/callback` is accepted, while `http://localhost:.*/callback` is rejected because it also matches `http://localhost:x@evil.example/callback`.
@@ -254,6 +254,6 @@ A value that cannot be read as a URI with a host is treated as a regular express
 
 ## Related Documentation
 
-- [OAuth Discovery](/docs/developer/oauth/discovery) - OpenID Connect endpoints
-- [Userinfo Endpoint](/docs/developer/oauth/userinfo) - User information claims
-- [Error Responses](/docs/developer/oauth/error-responses) - OAuth error handling
+- [OAuth Discovery](/developer/oauth/discovery) - OpenID Connect endpoints
+- [Userinfo Endpoint](/developer/oauth/userinfo) - User information claims
+- [Error Responses](/developer/oauth/error-responses) - OAuth error handling
