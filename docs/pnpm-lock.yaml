@@ -54,7 +54,7 @@ importers:
     devDependencies:
       '@morinoparty/chlorophyll-react':
         specifier: 1.1.0
-        version: 1.1.0(@pandacss/dev@2.7.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.34))(@pandacss/preset-base@2.7.0)(@pandacss/types@2.6.0)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.1.0(@pandacss/dev@2.7.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.34))(@pandacss/preset-base@2.7.0)(@pandacss/types@2.7.0)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@pandacss/dev':
         specifier: ^2.7.0
         version: 2.7.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.34)
@@ -62,8 +62,8 @@ importers:
         specifier: ^2.7.0
         version: 2.7.0
       '@pandacss/types':
-        specifier: ^2.6.0
-        version: 2.6.0
+        specifier: ^2.7.0
+        version: 2.7.0
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))
@@ -831,10 +831,6 @@ packages:
 
   '@pandacss/preset-base@2.7.0':
     resolution: {integrity: sha512-Zg3X3hWLCMQu7npxTh/6VKkdZNxotfUxkV7kDEjr/3b5q6fMHNS5u/OT2cPPg4WX5d47b/n/EE/i8hujI+G/6A==}
-    engines: {node: '>=22'}
-
-  '@pandacss/types@2.6.0':
-    resolution: {integrity: sha512-8Z0/n/5GNPt7lQcpC/qJHkcEtMKf7GvxYlJGY5kgOuOxLEhTAEhazfp69rnx1iD2uqnKHSWKMaiOXpMwE0V2LQ==}
     engines: {node: '>=22'}
 
   '@pandacss/types@2.7.0':
@@ -4542,12 +4538,12 @@ snapshots:
     dependencies:
       '@chevrotain/types': 13.2.0
 
-  '@morinoparty/chlorophyll-react@1.1.0(@pandacss/dev@2.7.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.34))(@pandacss/preset-base@2.7.0)(@pandacss/types@2.6.0)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@morinoparty/chlorophyll-react@1.1.0(@pandacss/dev@2.7.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.34))(@pandacss/preset-base@2.7.0)(@pandacss/types@2.7.0)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@ark-ui/react': 5.40.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@pandacss/dev': 2.7.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)(postcss@8.5.34)
       '@pandacss/preset-base': 2.7.0
-      '@pandacss/types': 2.6.0
+      '@pandacss/types': 2.7.0
       '@react-three/fiber': 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.156.1)
       lucide-react: 1.90.0(@types/react@19.3.3)(react@19.3.1)
       react: 19.3.1
@@ -4805,8 +4801,6 @@ snapshots:
   '@pandacss/preset-base@2.7.0':
     dependencies:
       '@pandacss/types': 2.7.0
-
-  '@pandacss/types@2.6.0': {}
 
   '@pandacss/types@2.7.0': {}
 
