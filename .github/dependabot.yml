@@ -13,6 +13,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # ワークフローを変える PR は GITHUB_TOKEN では自動マージできず人がマージするので、すべて 1 つの PR にまとめる
+    groups:
+      github-actions:
+        patterns:
+          - "*"
   # docs/ (pnpm)。vite / vite-plus は docs/pnpm-workspace.yaml の catalog で管理している
   # 更新時は同じファイルの minimumReleaseAgeExclude の版番号も合わせて更新すること
   - package-ecosystem: "npm"
