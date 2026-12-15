@@ -49,6 +49,14 @@ jobs:
             exit 0
           fi
 
+          # GITHUB_TOKEN には workflows 権限がなく、.github/workflows を変える PR をマージできない
+          # (マージが拒否されて失敗する) ので、人がマージするよう通知だけ出す
+          changed=$(gh pr view "$pr" --repo "$REPO" --json files --jq '.files[].path')
+          if grep -q '^\.github/workflows/' <<<"$changed"; then
+            echo "::notice::PR #$pr changes .github/workflows; GITHUB_TOKEN cannot merge it, so merge it by hand"
+            exit 0
+          fi
+
           # どのワークフローも、このコミットでの最新の実行が success であること
           for wf in check_pull_request.yml preview.yml; do
             conclusion=$(gh api "repos/$REPO/actions/workflows/$wf/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=1" \
