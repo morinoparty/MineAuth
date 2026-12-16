@@ -1,31 +1,28 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import { Suspense, use } from "react";
 
 import { useMDXComponents } from "@/components/mdx";
 import { PageActions } from "@/components/page-actions";
-import { baseOptions } from "@/lib/layout.shared";
+import { loadDocsIndex } from "@/lib/docs-index";
 import { appName } from "@/lib/shared";
-import { docs, source } from "@/lib/source";
+import { docs } from "@/lib/source";
 
 // ドキュメントはサイトのルート (BASE_PATH 直下) に置く。トップページは空の splat (index.mdx) になる
 // /api/search.json・/llms.txt・/404 などの個別のルートは、TanStack Router のルートの順位付けによりこの splat より優先される
 // 静的サイトとして配信するため、サーバー関数は使わない
-// fumadocs-mdx/macro のコレクションはブラウザでも読めるので、ローダーはサーバー (プリレンダー) とクライアントの両方で動く
-export const Route = createFileRoute("/$")({
+// ローダーはサーバー (プリレンダー) とブラウザの両方で動く。ページの一覧はブラウザの source から読めないため、
+// 索引 (api/docs.json) から引き、MDX の本文だけを fumadocs-mdx/macro のコレクションから読み込む
+export const Route = createFileRoute("/_docs/$")({
     component: Page,
     loader: async ({ params }) => {
         const slugs = params._splat?.split("/").filter((v) => v.length > 0) ?? [];
-        const page = source.getPage(slugs);
+        const index = await loadDocsIndex();
+        const page = index.pages[slugs.join("/")];
         if (!page) throw notFound();
 
         await docs.getPage(page.path)?.preload();
-        return {
-            path: page.path,
-            title: page.data.title,
-            description: page.data.description,
-        };
+        return page;
     },
     head: ({ loaderData }) => ({
         meta: loaderData
@@ -60,10 +57,8 @@ function Page() {
     const { path } = Route.useLoaderData();
 
     return (
-        <DocsLayout {...baseOptions()} tree={source.getPageTree()}>
-            <Suspense>
-                <Content path={path} />
-            </Suspense>
-        </DocsLayout>
+        <Suspense>
+            <Content path={path} />
+        </Suspense>
     );
 }
