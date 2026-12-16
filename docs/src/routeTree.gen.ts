@@ -9,20 +9,21 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SplatRouteImport } from './routes/$'
 import { Route as R404RouteImport } from './routes/404'
+import { Route as DocsRouteImport } from './routes/_docs'
 import { Route as LlmsFullDottxtRouteImport } from './routes/llms-full[.]txt'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
+import { Route as DocsSplatRouteImport } from './routes/_docs/$'
+import { Route as ApiDocsDotjsonRouteImport } from './routes/api/docs[.]json'
 import { Route as ApiSearchDotjsonRouteImport } from './routes/api/search[.]json'
 
-const SplatRoute = SplatRouteImport.update({
-  id: '/$',
-  path: '/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const R404Route = R404RouteImport.update({
   id: '/404',
   path: '/404',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocsRoute = DocsRouteImport.update({
+  id: '/_docs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LlmsFullDottxtRoute = LlmsFullDottxtRouteImport.update({
@@ -35,6 +36,16 @@ const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
   path: '/llms.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DocsSplatRoute = DocsSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => DocsRoute,
+} as any)
+const ApiDocsDotjsonRoute = ApiDocsDotjsonRouteImport.update({
+  id: '/api/docs.json',
+  path: '/api/docs.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSearchDotjsonRoute = ApiSearchDotjsonRouteImport.update({
   id: '/api/search.json',
   path: '/api/search.json',
@@ -42,63 +53,86 @@ const ApiSearchDotjsonRoute = ApiSearchDotjsonRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/$': typeof SplatRoute
   '/404': typeof R404Route
+  '/': typeof DocsRouteWithChildren
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/$': typeof DocsSplatRoute
+  '/api/docs.json': typeof ApiDocsDotjsonRoute
   '/api/search.json': typeof ApiSearchDotjsonRoute
 }
 export interface FileRoutesByTo {
-  '/$': typeof SplatRoute
   '/404': typeof R404Route
+  '/': typeof DocsRouteWithChildren
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/$': typeof DocsSplatRoute
+  '/api/docs.json': typeof ApiDocsDotjsonRoute
   '/api/search.json': typeof ApiSearchDotjsonRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/$': typeof SplatRoute
   '/404': typeof R404Route
+  '/_docs': typeof DocsRouteWithChildren
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/_docs/$': typeof DocsSplatRoute
+  '/api/docs.json': typeof ApiDocsDotjsonRoute
   '/api/search.json': typeof ApiSearchDotjsonRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/$' | '/404' | '/llms-full.txt' | '/llms.txt' | '/api/search.json'
-  fileRoutesByTo: FileRoutesByTo
-  to: '/$' | '/404' | '/llms-full.txt' | '/llms.txt' | '/api/search.json'
-  id:
-    | '__root__'
-    | '/$'
+  fullPaths:
     | '/404'
+    | '/'
     | '/llms-full.txt'
     | '/llms.txt'
+    | '/$'
+    | '/api/docs.json'
+    | '/api/search.json'
+  fileRoutesByTo: FileRoutesByTo
+  to:
+    | '/404'
+    | '/'
+    | '/llms-full.txt'
+    | '/llms.txt'
+    | '/$'
+    | '/api/docs.json'
+    | '/api/search.json'
+  id:
+    | '__root__'
+    | '/404'
+    | '/_docs'
+    | '/llms-full.txt'
+    | '/llms.txt'
+    | '/_docs/$'
+    | '/api/docs.json'
     | '/api/search.json'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  SplatRoute: typeof SplatRoute
   R404Route: typeof R404Route
+  DocsRoute: typeof DocsRouteWithChildren
   LlmsFullDottxtRoute: typeof LlmsFullDottxtRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
+  ApiDocsDotjsonRoute: typeof ApiDocsDotjsonRoute
   ApiSearchDotjsonRoute: typeof ApiSearchDotjsonRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/$': {
-      id: '/$'
-      path: '/$'
-      fullPath: '/$'
-      preLoaderRoute: typeof SplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/404': {
       id: '/404'
       path: '/404'
       fullPath: '/404'
       preLoaderRoute: typeof R404RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_docs': {
+      id: '/_docs'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/llms-full.txt': {
@@ -115,6 +149,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LlmsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_docs/$': {
+      id: '/_docs/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof DocsSplatRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/api/docs.json': {
+      id: '/api/docs.json'
+      path: '/api/docs.json'
+      fullPath: '/api/docs.json'
+      preLoaderRoute: typeof ApiDocsDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/search.json': {
       id: '/api/search.json'
       path: '/api/search.json'
@@ -125,11 +173,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface DocsRouteChildren {
+  DocsSplatRoute: typeof DocsSplatRoute
+}
+
+const DocsRouteChildren: DocsRouteChildren = {
+  DocsSplatRoute: DocsSplatRoute,
+}
+
+const DocsRouteWithChildren = DocsRoute._addFileChildren(DocsRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  SplatRoute: SplatRoute,
   R404Route: R404Route,
+  DocsRoute: DocsRouteWithChildren,
   LlmsFullDottxtRoute: LlmsFullDottxtRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
+  ApiDocsDotjsonRoute: ApiDocsDotjsonRoute,
   ApiSearchDotjsonRoute: ApiSearchDotjsonRoute,
 }
 export const routeTree = rootRouteImport
