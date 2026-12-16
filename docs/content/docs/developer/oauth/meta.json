@@ -8,6 +8,8 @@
 		"userinfo",
 		"refresh-token-rotation",
 		"revoke",
+		"introspect",
+		"end-session",
 		"error-responses"
 	]
 }
