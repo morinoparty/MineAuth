@@ -19,7 +19,7 @@ data class PlayerActivityResponse(
     val name: String?,
     // 現在オンラインかどうか
     val online: Boolean,
-    // 初めてサーバーに参加した日時
+    // 初めてサーバーに参加した日時（進捗の最古の達成日時とBukkitの記録のうち古いほう。分からなければnull）
     val firstPlayed: String?,
     // 最後にログインした日時
     val lastLogin: String?,

@@ -1,6 +1,7 @@
 package party.morino.mineauth.core.plugin.handler
 
 import kotlinx.coroutines.withContext
+import org.bukkit.Bukkit
 import org.bukkit.OfflinePlayer
 import org.bukkit.Statistic
 import party.morino.mineauth.api.CallerType
@@ -46,6 +47,8 @@ class PlayerActivityHandler {
             val vanished = player.player?.isVanished() == true
             ActivitySnapshot(
                 online = player.player != null && !vanished,
+                // getFirstPlayed()がファイル更新日時へのフォールバックかを見分けるため、実際の在席を別に持つ
+                loaded = player.player != null,
                 firstPlayed = player.firstPlayed,
                 lastLogin = player.lastLogin,
                 // getLastSeen()はオンライン中は現在時刻を返すため、vanish中は在席が漏れない値に差し替える
@@ -55,11 +58,24 @@ class PlayerActivityHandler {
             )
         }
 
+        // getFirstPlayed()は実際より新しい値を返すことがあるため、進捗ファイルの日時と合わせて決める（ファイルI/Oはメインスレッド外で行う）
+        val firstPlayed = withContext(Dispatchers.IO) {
+            val levelDirectory = Bukkit.getServer().levelDirectory
+            val uuid = player.uniqueId
+            FirstPlayedResolver.resolve(
+                bukkitFirstPlayed = snapshot.firstPlayed,
+                // オフラインでfirstPlayedが無いとPaperはplayerdataファイルの更新日時を返すため、それと一致すれば使わない
+                bukkitIsFallback = !snapshot.loaded &&
+                    FirstPlayedResolver.readPlayerDataModified(levelDirectory, uuid) == snapshot.firstPlayed,
+                earliestAdvancement = FirstPlayedResolver.readEarliestAdvancement(levelDirectory, uuid),
+            )
+        }
+
         return PlayerActivityResponse(
             uuid = player.uniqueId,
             name = player.name,
             online = snapshot.online,
-            firstPlayed = snapshot.firstPlayed.toIsoOrNull(),
+            firstPlayed = firstPlayed.toIsoOrNull(),
             lastLogin = snapshot.lastLogin.toIsoOrNull(),
             lastPlayed = snapshot.lastSeen.toIsoOrNull(),
             playtimeSeconds = snapshot.playtimeTicks / TICKS_PER_SECOND,
@@ -72,6 +88,8 @@ class PlayerActivityHandler {
      */
     private data class ActivitySnapshot(
         val online: Boolean,
+        // サーバーにPlayerとして読み込まれているか（vanish中も含む）
+        val loaded: Boolean,
         val firstPlayed: Long,
         val lastLogin: Long,
         val lastSeen: Long,
