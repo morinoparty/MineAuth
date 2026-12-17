@@ -121,11 +121,13 @@ They will appear in the OpenAPI spec as:
 
 ### Built-in Endpoints under the `mineauth` Namespace
 
-Some player information does not depend on any third-party plugin, so MineAuth core registers it itself through the same handler machinery that addons use. These endpoints live under the reserved namespace `mineauth` (`/api/v1/plugins/mineauth`), appear in the OpenAPI document and in `availableIntegrations` like any addon, and follow the usual `@PlayerParam` rules: users may query themselves with `me`, while service tokens may query any player by UUID or name.
+Some player information does not depend on any third-party plugin, so MineAuth core registers it itself through the same handler machinery that addons use. These endpoints live under the reserved namespace `mineauth` (`/api/v1/plugins/mineauth`), and appear in the OpenAPI document and in `availableIntegrations` like any addon.
+
+Player activity is public, like a profile: anyone may query any player by UUID or name without a token. A name is only looked up in the server's own player cache, so an unknown name returns `404 Not Found` instead of asking Mojang. `me` still works with a user token and returns `401 Unauthorized` without one.
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/api/v1/plugins/mineauth/players/{player}` | `@Authenticated` + `@PlayerParam` | Last login, last seen, first join and total playtime of a player |
+| GET | `/api/v1/plugins/mineauth/players/{player}` | `@Public` | Last login, last seen, first join and total playtime of a player |
 
 `GET /api/v1/plugins/mineauth/players/me`:
 
@@ -165,8 +167,7 @@ It requires no authentication and returns two lists: `integrations`, the built-i
         {
           "method": "GET",
           "path": "/api/v1/plugins/mineauth/players/{player}",
-          "access": "AUTHENTICATED",
-          "callers": ["USER", "SERVICE"]
+          "access": "PUBLIC"
         }
       ]
     },
