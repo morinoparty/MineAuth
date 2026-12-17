@@ -4,9 +4,18 @@
 # https://docs.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
 
 version: 2
+# Dependabot のプロキシは既定の許可リストにないホストへの通信を 403 (egress not allowlisted) で止め、
+# private_source_authentication_failure として報告する。build.gradle.kts の公開リポジトリのうち
+# 許可リストにないものは、認証情報なしの registries として宣言して許可リストに載せる
+registries:
+  bencodez:
+    type: maven-repository
+    url: https://nexus.bencodez.com/repository/maven-public/
 updates:
   - package-ecosystem: "gradle"
     directory: "/"
+    registries:
+      - bencodez
     schedule:
       interval: "weekly"
   - package-ecosystem: "github-actions"
