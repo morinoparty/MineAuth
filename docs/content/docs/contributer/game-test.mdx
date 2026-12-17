@@ -12,7 +12,7 @@ The unit tests cover the logic of MineAuth. The game tests cover only what needs
 - Paper downloads the `libraries` listed in `plugin.yml`, and MineAuth is enabled with them. fukurou checks the server log and fails the run when a plugin is not enabled.
 - The relocated Ktor and Jetty server answers on a real server. `/.well-known/openid-configuration` returns an `issuer` equal to `server.baseUrl`, and `/.well-known/jwks.json` publishes a key.
 - `/mineauth reload` run from the console (RCON) restarts the HTTP server, and the endpoints answer again with the same key. The command runs asynchronously and its messages are not part of the RCON reply, so the test waits for Ktor's `Responding at` line in the server log and checks that the restart-failure error was not logged.
-- A service token works from end to end. A real client fills in the `/mineauth service create` dialog, the console issues a token, and `GET /api/v1/plugins/mineauth/players/{player}` returns `401` without the token and the activity of the online player with it.
+- A service token works from end to end. A real client fills in the `/mineauth service create` dialog, the console issues a token, and `GET /api/v1/commons/server/plugins` returns `401` without the token and the installed plugins with it. `GET /api/v1/plugins/mineauth/players/{player}` returns the activity of the online player without any token.
 - A QR code shown with `QrDisplayApi` is drawn by the client. The test runs `/mineauth qr show`, takes a screenshot, and reads the QR code in it with ZXing.
 
 | File | Role |

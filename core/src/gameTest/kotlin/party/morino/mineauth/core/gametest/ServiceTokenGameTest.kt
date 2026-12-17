@@ -1,9 +1,11 @@
 package party.morino.mineauth.core.gametest
 
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -17,17 +19,17 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * サービスアカウントの作成からトークンでの API の呼び出しまでを、本物のプレイヤーとサーバーで通すゲームテスト
  *
- * ダイアログの入力、トークンの発行、データベースでの状態の確認、オンラインのプレイヤーの情報の取得は、
+ * ダイアログの入力、トークンの発行、データベースでの状態の確認、サーバーのプラグイン一覧の取得は、
  * クライアントと Paper が揃って初めて一続きに確かめられる。
  */
 @ExtendWith(MineAuthServer::class)
 class ServiceTokenGameTest {
     @Test
-    @DisplayName("Returns an online player's activity only to a service token")
-    suspend fun `returns online player activity to a service token`(arena: MineAuthServer, server: GameServer) {
+    @DisplayName("Returns the installed plugins only to a service token")
+    suspend fun `returns installed plugins to a service token`(arena: MineAuthServer, server: GameServer) {
         val alice = arena.alice
         val api = server.http(MineAuthServer.HTTP_PORT)
-        val path = "/api/v1/plugins/mineauth/players/${alice.uuid}"
+        val path = "/api/v1/commons/server/plugins"
 
         // HTTP サーバーの起動を待ち、トークン無しでは読めないことを確かめる
         eventually(60.seconds) { assertEquals(401, api.get(path).status) }
@@ -38,6 +40,20 @@ class ServiceTokenGameTest {
         // トークンはヘッダーでだけ送る（URL と本文は公開される result.json に残る）
         val reply = api.get(path, headers = mapOf("Authorization" to "Bearer $token"))
         assertEquals(200, reply.status)
+        val names = reply.json().jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+        assertTrue("MineAuth" in names, "MineAuth is not in $names")
+    }
+
+    @Test
+    @DisplayName("Returns an online player's activity without a token")
+    suspend fun `returns online player activity without a token`(arena: MineAuthServer, server: GameServer) {
+        val alice = arena.alice
+        val api = server.http(MineAuthServer.HTTP_PORT)
+
+        // プレイヤーの活動はプロフィールとして公開しているため、トークン無しで読める
+        val reply = eventually(60.seconds) {
+            api.get("/api/v1/plugins/mineauth/players/${alice.uuid}").also { assertEquals(200, it.status) }
+        }
         val activity = reply.json().jsonObject
         assertEquals(alice.name, activity.getValue("name").jsonPrimitive.content)
         assertEquals(true, activity.getValue("online").jsonPrimitive.boolean)
