@@ -172,26 +172,6 @@ It requires no authentication and returns two lists: `integrations`, the built-i
       ]
     },
     {
-      "namespace": "tickets",
-      "plugin": "MineAuth-addon-pure-tickets",
-      "basePath": "/api/v1/plugins/tickets",
-      "endpoints": [
-        {
-          "method": "GET",
-          "path": "/api/v1/plugins/tickets/tickets",
-          "access": "AUTHENTICATED",
-          "permission": "tickets.staff.list",
-          "callers": ["USER", "SERVICE"]
-        },
-        {
-          "method": "GET",
-          "path": "/api/v1/plugins/tickets/tickets/{player}",
-          "access": "AUTHENTICATED",
-          "callers": ["USER", "SERVICE"]
-        }
-      ]
-    },
-    {
       "namespace": "vault",
       "plugin": "MineAuth-addon-vault",
       "basePath": "/api/v1/plugins/vault",
