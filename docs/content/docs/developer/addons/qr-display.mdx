@@ -16,7 +16,7 @@ The QR code is drawn only with packets: MineAuth adds nothing to the world or to
 
 The QR code is made of text displays that exist only on the client of the player who receives it. Each text display draws one black or white rectangle with its background color. The text displays ride the player and always face the camera, so the QR code stays on the right side of the screen while the player moves. They ride the player only on the client: the server does not see them as passengers, so they do not prevent teleports.
 
-The text displays are attached to the top of the player's head, which is a little above the camera. When the player looks up or down, the QR code therefore moves on the screen and changes size; at a 45-degree downward angle it can reach the right edge. Its position also depends on the field of view and the aspect ratio of the window, and a wall closer than 0.8 blocks hides it.
+The text displays are attached to the top of the player's head, which is a little above the camera, so the QR code would move on the screen when the player looks up or down. MineAuth checks the player's vertical angle every 0.1 seconds and, when it has changed by 3 degrees or more, moves the text displays back to the same place on the screen. Until the correction arrives, the QR code can move slightly; it is placed two blocks in front of the camera to keep this small. It is drawn through blocks, so walls do not hide it. Its position depends on the field of view and the aspect ratio of the window; it is laid out for 16:9 at the default field of view (70).
 
 ## Usage
 

@@ -19,7 +19,7 @@ object QrDisplayInitializer {
      * @return 表示を止める関数（プラグインの無効化時に呼ぶ）
      */
     fun start(plugin: JavaPlugin): () -> Unit {
-        val service = QrDisplayService(plugin, TextDisplayQrRenderer())
+        val service = QrDisplayService(plugin, TextDisplayQrRenderer(plugin))
         plugin.server.servicesManager.register(QrDisplayApi::class.java, service, plugin, ServicePriority.Normal)
         plugin.server.pluginManager.registerEvents(QrDisplayListener(service), plugin)
         return {

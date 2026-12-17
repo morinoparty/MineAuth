@@ -11,6 +11,8 @@ import com.github.retrooper.packetevents.util.Vector3f
  * （Entity が 0〜7、Display が 8〜22、TextDisplay が 23 から）
  */
 object DisplayMetadata {
+    const val INTERPOLATION_START = 8
+    const val TRANSFORMATION_INTERPOLATION_DURATION = 9
     const val TRANSLATION = 11
     const val SCALE = 12
     const val BILLBOARD = 15
