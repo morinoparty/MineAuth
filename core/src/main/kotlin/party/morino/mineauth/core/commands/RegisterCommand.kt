@@ -4,11 +4,14 @@ import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.minimessage.tag.Tag
 import net.kyori.adventure.text.minimessage.translation.Argument
+import org.bukkit.Bukkit
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.incendo.cloud.annotations.Command
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
+import party.morino.mineauth.api.qr.QrDisplayApi
+import party.morino.mineauth.api.qr.QrDisplayMode
 import party.morino.mineauth.core.file.data.MineAuthConfig
 import party.morino.mineauth.core.i18n.Translations.sendTranslated
 import party.morino.mineauth.core.i18n.Translations.translate
@@ -16,6 +19,7 @@ import party.morino.mineauth.core.repository.PasskeyEnrollmentRepository
 import party.morino.mineauth.core.repository.PasskeyRepository
 import party.morino.mineauth.core.web.passkey.HumanCode
 import party.morino.mineauth.core.web.session.SessionSecrets
+import java.time.Duration
 
 /**
  * passkeyを登録するためのリンクとコードを発行するコマンド
@@ -74,14 +78,32 @@ class RegisterCommand : KoinComponent {
             Argument.string("code", displayCode),
             Argument.tag("copy", Tag.styling(ClickEvent.copyToClipboard(displayCode))),
         )
+        showQrCode(sender, link)
         sender.sendTranslated(
             "mineauth.command.register.expiry",
             Argument.numeric("minutes", ENROLLMENT_LIFETIME_MS / 60_000),
         )
     }
 
+    /**
+     * 登録リンクを QR コードにして画面の端に表示する（スマートフォンのカメラで読み取って登録できる）
+     *
+     * PacketEvents が無いサーバーでは表示しない。リンクと同じ期限で消え、登録画面でリンクを使ったときにも消える
+     *
+     * @param player 表示するプレイヤー
+     * @param link トークンを含む登録リンク
+     */
+    private fun showQrCode(player: Player, link: String) {
+        val api = QrDisplayApi.get(Bukkit.getServer()) ?: return
+        api.show(player, link, QR_DISPLAY_MODE, Duration.ofMillis(ENROLLMENT_LIFETIME_MS))
+        player.sendTranslated("mineauth.command.register.qr")
+    }
+
     private companion object {
         // リンクとコードの有効期間
         const val ENROLLMENT_LIFETIME_MS = 15 * 60 * 1000L
+
+        // 登録リンクの QR コードの表示方式
+        val QR_DISPLAY_MODE = QrDisplayMode.MAP
     }
 }

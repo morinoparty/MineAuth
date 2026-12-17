@@ -9,6 +9,7 @@
 		"serialization",
 		"optional-dependency",
 		"authentication",
+		"qr-display",
 		"examples"
 	]
 }

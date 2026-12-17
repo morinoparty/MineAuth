@@ -16,8 +16,10 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.opentelemetry.api.trace.Span
+import org.bukkit.Bukkit
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
+import party.morino.mineauth.api.qr.QrDisplayApi
 import party.morino.mineauth.core.file.data.JWTConfigData
 import party.morino.mineauth.core.file.data.OAuthConfigData
 import party.morino.mineauth.core.model.passkey.EnrollmentTarget
@@ -114,6 +116,8 @@ object PasskeyEnrollRouter : KoinComponent {
             renderEnroll(EnrollPageModel.STEP_START, notice = EnrollNotice.CODE_INVALID)
             return
         }
+        // リンクとコードは使い捨てなので、画面に出している登録リンクの QR コードを消す
+        Bukkit.getPlayer(target.playerUuid)?.let { QrDisplayApi.get(Bukkit.getServer())?.hide(it) }
 
         val options = PasskeyRepository.ensureUser(target.playerUuid, target.playerName, now).flatMapCredentials()
             .getOrElse {

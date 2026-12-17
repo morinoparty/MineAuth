@@ -27,6 +27,8 @@ opentelemetry-instrumentation = "2.34.0-alpha"
 allure = "2.35.6"
 # JitPack は最初にビルドしたタグの成果物を使い続けるので、必ず正確なタグを指定する
 fukurou = "v3.0.0"
+zxing = "3.5.3"
+packetevents = "2.15.1"
 
 
 [libraries]
@@ -100,6 +102,10 @@ vault-api = { group = "com.github.MilkBowl", name = "vaultAPI", version = "1.7.1
 # 6.3.0.1以降のAPIはMavenに公開されていないため、6.3.0.xで互換のある6.3.0.0を使う（実行は6.3.0.4で確認）
 quickshop-api = { group = "com.ghostchu", name = "quickshop-api", version = "6.3.0.0" }
 luckperms-api = { group = "net.luckperms", name = "api", version = "5.5" }
+# QR コードの生成（本体）とゲームテストでの読み取り
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+# QR コードの画面表示で偽のエンティティとアイテムをパケットで送る（ソフト依存のプラグイン）
+packetevents-spigot = { group = "com.github.retrooper", name = "packetevents-spigot", version.ref = "packetevents" }
 betonquest = { group = "org.betonquest", name = "betonquest", version = "3.0.0-20250818.215240-364" }
 griefprevention = { group = "com.github.TechFortress", name = "GriefPrevention", version = "18.0.0" }
 votingplugin = { group = "com.bencodez", name = "votingplugin", version = "7.1" }

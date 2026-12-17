@@ -40,6 +40,8 @@ dependencies {
     // passkey（WebAuthn）の検証。Paperのlibrariesで取得させる
     compileOnly(libs.webauthn4j.core)
     compileOnly(libs.hikari)
+    // QR コードの生成。Paperのlibrariesで取得させる
+    compileOnly(libs.zxing.core)
     compileOnly(kotlin("stdlib-jdk8"))
 
     // JARにバンドル（Paperのlibrariesでは動かない）
@@ -51,6 +53,8 @@ dependencies {
     implementation(libs.bundles.opentelemetry)
 
     compileOnly(libs.luckperms.api)
+    // QR コードの画面表示（ソフト依存。サーバーに PacketEvents が無ければ表示機能だけを無効にする）
+    compileOnly(libs.packetevents.spigot)
 
     // テスト依存関係
     testImplementation(libs.bundles.junit.jupiter)
@@ -85,6 +89,7 @@ dependencies {
     }
     testImplementation(libs.hikari)
     testImplementation(libs.luckperms.api)
+    testImplementation(libs.zxing.core)
     testImplementation(kotlin("stdlib-jdk8"))
 }
 
@@ -100,6 +105,8 @@ dependencies {
     "gameTestImplementation"(libs.paper.api)
     // MineAuth の HTTP レスポンスを読む
     "gameTestImplementation"(libs.kotlinx.serialization.json)
+    // スクリーンショットに写った QR コードを読み取る
+    "gameTestImplementation"(libs.zxing.core)
 }
 
 
@@ -286,6 +293,7 @@ val manualLibraries =
         add(libs.java.uuid.generator.asString())
         add(libs.webauthn4j.core.asString())
         add(libs.hikari.asString())
+        add(libs.zxing.core.asString())
         add(libs.mysql.connector.asString())
     }
 
@@ -334,6 +342,8 @@ sourceSets.main {
             libraries.set(runtimeLibraries)
             // オフラインプレイヤーの権限評価に必須のため、ハード依存にする
             depend = listOf("LuckPerms")
+            // QR コードの画面表示にだけ使う。無くても MineAuth は動く
+            softDepend = listOf("packetevents")
         }
     }
 }
