@@ -141,7 +141,7 @@ Some player information does not depend on any third-party plugin, so MineAuth c
 }
 ```
 
-All timestamps are ISO-8601 strings in UTC. `firstPlayed`, `lastLogin` and `lastPlayed` are `null` when the server has no record of them. `lastPlayed` is the moment the player was last seen on the server (it reflects the current time while the player is online; for vanished players it is the same as `lastLogin`) and is read from Paper's `OfflinePlayer#getLastSeen()`, because the legacy `getLastPlayed()` is deprecated with ambiguous semantics. `playtimeSeconds` is derived from the `PLAY_ONE_MINUTE` statistic, which Minecraft records in ticks. A player who has never joined the server returns `404 Not Found`.
+All timestamps are ISO-8601 strings in UTC. `firstPlayed`, `lastLogin` and `lastPlayed` are `null` when the server has no record of them. `firstPlayed` is the older of Paper's `getFirstPlayed()` and the earliest criterion date in the player's advancement file, because Paper reports a later time when the playerdata has no `bukkit.firstPlayed` (it saves a later login as the first join, or falls back to the time the file was last saved). `lastPlayed` is the moment the player was last seen on the server (it reflects the current time while the player is online; for vanished players it is the same as `lastLogin`) and is read from Paper's `OfflinePlayer#getLastSeen()`, because the legacy `getLastPlayed()` is deprecated with ambiguous semantics. `playtimeSeconds` is derived from the `PLAY_ONE_MINUTE` statistic, which Minecraft records in ticks. A player who has never joined the server returns `404 Not Found`.
 
 ### Runtime Discovery via availableIntegrations
 
