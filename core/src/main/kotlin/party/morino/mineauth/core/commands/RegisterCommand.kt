@@ -1,5 +1,6 @@
 package party.morino.mineauth.core.commands
 
+import net.kyori.adventure.text.event.ClickCallback
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.minimessage.tag.Tag
@@ -11,7 +12,6 @@ import org.incendo.cloud.annotations.Command
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import party.morino.mineauth.api.qr.QrDisplayApi
-import party.morino.mineauth.api.qr.QrDisplayMode
 import party.morino.mineauth.core.file.data.MineAuthConfig
 import party.morino.mineauth.core.i18n.Translations.sendTranslated
 import party.morino.mineauth.core.i18n.Translations.translate
@@ -78,7 +78,7 @@ class RegisterCommand : KoinComponent {
             Argument.string("code", displayCode),
             Argument.tag("copy", Tag.styling(ClickEvent.copyToClipboard(displayCode))),
         )
-        showQrCode(sender, link)
+        offerQrCode(sender, link)
         sender.sendTranslated(
             "mineauth.command.register.expiry",
             Argument.numeric("minutes", ENROLLMENT_LIFETIME_MS / 60_000),
@@ -86,24 +86,39 @@ class RegisterCommand : KoinComponent {
     }
 
     /**
-     * 登録リンクを QR コードにして画面の端に表示する（スマートフォンのカメラで読み取って登録できる）
+     * 登録リンクを QR コードで表示するボタンを送る（スマートフォンのカメラで読み取って登録できる）
      *
-     * PacketEvents が無いサーバーでは表示しない。リンクと同じ期限で消え、登録画面でリンクを使ったときにも消える
+     * 画面に映った QR コードは周りの人や配信の視聴者にも読み取れるので、自動では表示せず、プレイヤーが押したときだけ表示する。
+     * トークンをコマンドの文字列に載せないよう、ボタンはクリックのコールバックにする。
+     * PacketEvents が無いサーバーではボタンを出さない。QR コードはリンクと同じ期限で消え、登録画面でリンクを使ったときにも消える
      *
      * @param player 表示するプレイヤー
      * @param link トークンを含む登録リンク
      */
-    private fun showQrCode(player: Player, link: String) {
-        val api = QrDisplayApi.get(Bukkit.getServer()) ?: return
-        api.show(player, link, QR_DISPLAY_MODE, Duration.ofMillis(ENROLLMENT_LIFETIME_MS))
-        player.sendTranslated("mineauth.command.register.qr")
+    private fun offerQrCode(player: Player, link: String) {
+        if (QrDisplayApi.get(Bukkit.getServer()) == null) return
+        // ボタンを押した時刻から、リンクの残りの期限まで表示する
+        val expiresAt = System.currentTimeMillis() + ENROLLMENT_LIFETIME_MS
+        val lifetime = Duration.ofMillis(ENROLLMENT_LIFETIME_MS)
+        val callback = ClickEvent.callback(
+            {
+                val remaining = Duration.ofMillis(expiresAt - System.currentTimeMillis())
+                if (!remaining.isNegative) QrDisplayApi.get(Bukkit.getServer())?.show(player, link, remaining)
+            },
+            // 消した後にもう一度表示できるよう、回数は制限せず、リンクと同じ期限で無効にする
+            ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).lifetime(lifetime).build(),
+        )
+        player.sendTranslated(
+            "mineauth.command.register.qr",
+            Argument.tag(
+                "show",
+                Tag.styling(callback, HoverEvent.showText(player.translate("mineauth.command.register.qr_hover"))),
+            ),
+        )
     }
 
     private companion object {
         // リンクとコードの有効期間
         const val ENROLLMENT_LIFETIME_MS = 15 * 60 * 1000L
-
-        // 登録リンクの QR コードの表示方式
-        val QR_DISPLAY_MODE = QrDisplayMode.MAP
     }
 }

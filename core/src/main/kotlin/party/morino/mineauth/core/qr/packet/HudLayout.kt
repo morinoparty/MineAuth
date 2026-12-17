@@ -3,7 +3,7 @@ package party.morino.mineauth.core.qr.packet
 /**
  * 画面の右側に固定する QR コードの配置
  *
- * Display エンティティをプレイヤーに乗せて billboard を CENTER にすると、エンティティはカメラの向きに回転し、
+ * Text Display をプレイヤーに乗せて billboard を CENTER にすると、エンティティはカメラの向きに回転し、
  * transformation の translation はカメラの向きの座標（x が右、y が上、z が手前）で効く。
  * そのため translation だけで画面上の位置が決まり、毎 tick の移動は要らない。
  *

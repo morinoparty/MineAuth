@@ -3,9 +3,9 @@ package party.morino.mineauth.core.qr
 import org.bukkit.entity.Player
 
 /**
- * QR コードをプレイヤーの画面に描く方式（Strategy）
+ * QR コードをプレイヤーの画面に描く
  *
- * 表示方式（地図・Text Display・Block Display）ごとに実装する
+ * パケットで描く実装（packet パッケージ）を、PacketEvents に依存しない QrDisplayService から隔てる
  */
 interface QrRenderer {
     /**

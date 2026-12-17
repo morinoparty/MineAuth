@@ -5,7 +5,6 @@ import org.bukkit.entity.Player
 import org.bukkit.plugin.Plugin
 import org.bukkit.scheduler.BukkitTask
 import party.morino.mineauth.api.qr.QrDisplayApi
-import party.morino.mineauth.api.qr.QrDisplayMode
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -13,14 +12,14 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * QrDisplayApi の実装
  *
- * 表示方式ごとの描画は [QrRenderer] に任せ、ここではプレイヤーごとに 1 つの表示と自動で消すタイマーを管理する
+ * 描画は [QrRenderer] に任せ、ここではプレイヤーごとに 1 つの表示と自動で消すタイマーを管理する
  *
  * @param plugin タイマーとメインスレッドでの実行に使うプラグイン
- * @param renderers 表示方式ごとの描画
+ * @param renderer QR コードの描画
  */
 class QrDisplayService(
     private val plugin: Plugin,
-    private val renderers: Map<QrDisplayMode, QrRenderer>,
+    private val renderer: QrRenderer,
 ) : QrDisplayApi {
 
     /**
@@ -34,7 +33,7 @@ class QrDisplayService(
     // 表示中のプレイヤー。メインスレッドでだけ書き換えるが、isShowing は他のスレッドからも読む
     private val shown = ConcurrentHashMap<UUID, Shown>()
 
-    override fun show(player: Player, content: String, mode: QrDisplayMode, duration: Duration?) {
+    override fun show(player: Player, content: String, duration: Duration?) {
         // 呼び出し元のスレッドで検証し、不正な引数はすぐに例外にする
         val matrix = QrEncoder.encode(content).fold(
             { error ->
@@ -47,7 +46,6 @@ class QrDisplayService(
             },
             { it },
         )
-        val renderer = requireNotNull(renderers[mode]) { "QR display mode $mode is not available" }
         onMainThread {
             if (!player.isOnline) return@onMainThread
             // 前の表示を消してから描く（同時に 2 つは出さない）

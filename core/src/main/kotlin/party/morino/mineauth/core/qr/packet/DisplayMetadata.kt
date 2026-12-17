@@ -5,19 +5,16 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes
 import com.github.retrooper.packetevents.util.Vector3f
 
 /**
- * Display エンティティのメタデータの番号と、共通の値
+ * Text Display のメタデータの番号と、共通の値
  *
  * 番号は Minecraft 26.3 の net.minecraft.world.entity.Display とその子クラスの定義順から求めた
- * （Entity が 0〜7、Display が 8〜22、BlockDisplay / TextDisplay が 23 から）
+ * （Entity が 0〜7、Display が 8〜22、TextDisplay が 23 から）
  */
 object DisplayMetadata {
     const val TRANSLATION = 11
     const val SCALE = 12
     const val BILLBOARD = 15
     const val BRIGHTNESS = 16
-
-    // BlockDisplay
-    const val BLOCK_STATE = 23
 
     // TextDisplay
     const val TEXT = 23
@@ -31,7 +28,7 @@ object DisplayMetadata {
     private const val FULL_BRIGHT = (15 shl 4) or (15 shl 20)
 
     /**
-     * どの Display でも同じ、位置と見た目のメタデータ
+     * Display に共通の、位置と見た目のメタデータ
      *
      * @param translation カメラの向きの座標での位置
      * @param scale 大きさ

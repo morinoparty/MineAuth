@@ -20,48 +20,30 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * QR コードを画面の端に表示し、クライアントのスクリーンショットから読み取れることを確かめるゲームテスト
  *
- * 表示はパケットだけで行うので、クライアントが本当に描いたかは画面を見るまで分からない。
- * 3 つの表示方式（地図・Text Display・Block Display）を同じ内容で表示し、スクリーンショットを比べられるようにする
+ * 表示はパケットだけで行うので、クライアントが本当に描いたかは画面を見るまで分からない
  */
 @ExtendWith(MineAuthServer::class)
 class QrDisplayGameTest {
     @Test
-    @DisplayName("Shows a readable QR code on an off-hand map")
-    suspend fun `shows a readable QR code on an off-hand map`(arena: MineAuthServer) = showAndRead(arena, "map")
-
-    @Test
-    @DisplayName("Shows a readable QR code with text displays")
-    suspend fun `shows a readable QR code with text displays`(arena: MineAuthServer) = showAndRead(arena, "text_display")
-
-    @Test
-    @DisplayName("Shows a readable QR code with block displays")
-    suspend fun `shows a readable QR code with block displays`(arena: MineAuthServer) = showAndRead(arena, "block_display")
-
-    /**
-     * QR コードを表示してスクリーンショットを撮り、読み取った内容を確かめてから消す
-     *
-     * @param arena MineAuth のサーバー
-     * @param mode /mineauth qr show に渡す表示方式
-     */
-    private suspend fun showAndRead(arena: MineAuthServer, mode: String) {
+    @DisplayName("Shows a readable QR code at the edge of the screen")
+    suspend fun `shows a readable QR code at the edge of the screen`(arena: MineAuthServer) {
         val alice = arena.alice
-        // 水平に前を向かせ、どの方式も同じ視点で撮る
+        // 水平に前を向かせて撮る
         alice.look(0f, 0f)
         try {
-            val screenshot = step("show the QR code ($mode)") {
-                alice.sendCommand("mineauth qr show $mode $CONTENT")
+            val screenshot = step("show the QR code") {
+                alice.sendCommand("mineauth qr show $CONTENT")
                 alice.awaitChat(Regex("Showing the QR code"))
-                // パケットが届いて描かれるまで待つ。オフハンドの地図は画面の左下でチャット欄と重なるので、
-                // チャットが消える（表示から 10 秒）まで待つ
-                pause(if (mode == "map") CHAT_FADE else 2.seconds)
-                alice.screenshot("qr-$mode")
+                // パケットが届いて描かれるまで待つ
+                pause(2.seconds)
+                alice.screenshot("qr")
             }
             assertEquals(CONTENT, read(screenshot))
-            // 斜め下を向いたときの位置も記録する（Display は視点と乗る位置の高さの差だけ画面上でずれる）。比較用なので読み取りは確かめない
-            step("look obliquely ($mode)") {
+            // 斜め下を向いたときの位置も記録する（Text Display は視点と乗る位置の高さの差だけ画面上でずれる）。記録用なので読み取りは確かめない
+            step("look obliquely") {
                 alice.look(OBLIQUE_YAW, OBLIQUE_PITCH)
                 pause(1.seconds)
-                alice.screenshot("qr-$mode-oblique")
+                alice.screenshot("qr-oblique")
             }
         } finally {
             // サーバーは他のテストと共有するので、失敗しても QR コードを残さない（ダイアログの座標のクリックを妨げる）
@@ -96,8 +78,5 @@ class QrDisplayGameTest {
         // 斜めの視点（南東を向き、45 度下を見る）
         const val OBLIQUE_YAW = -45f
         const val OBLIQUE_PITCH = 45f
-
-        // チャットのメッセージが画面から消えるまでの時間（10 秒）に余裕を足したもの
-        val CHAT_FADE = 12.seconds
     }
 }

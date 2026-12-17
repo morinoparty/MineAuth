@@ -7,11 +7,12 @@ import java.time.Duration
 /**
  * プレイヤーの画面の端に QR コードを表示する API
  *
+ * QR コードは、プレイヤーに乗せた Text Display で画面の右側に描く（本人にだけ見え、ワールドには何も足さない）。
  * 表示はパケットだけで行うため、MineAuth と同じサーバーに PacketEvents が入っている場合にだけ使える。
  * インスタンスは Bukkit の ServicesManager から取得する:
  * ```kotlin
  * val qr = QrDisplayApi.get(server) ?: return // PacketEvents が無い
- * qr.show(player, "https://example.com/", QrDisplayMode.MAP, Duration.ofMinutes(5))
+ * qr.show(player, "https://example.com/", Duration.ofMinutes(5))
  * ```
  *
  * プレイヤーごとに表示できる QR コードは 1 つで、新しく表示すると前の表示は消える。
@@ -24,14 +25,12 @@ interface QrDisplayApi {
      *
      * @param player 表示するプレイヤー（本人にだけ見える）
      * @param content QR コードにする文字列（UTF-8 で 1 KiB 程度まで）
-     * @param mode 表示方式
      * @param duration 自動で消すまでの時間。null なら [hide] を呼ぶまで表示する
      * @throws IllegalArgumentException [content] が空、または QR コードにできないほど長い場合
      */
     fun show(
         player: Player,
         content: String,
-        mode: QrDisplayMode = QrDisplayMode.MAP,
         duration: Duration? = null,
     )
 

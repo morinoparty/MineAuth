@@ -3,28 +3,20 @@ title: QR Code Display
 description: Show a QR code at the edge of a player's screen with QrDisplayApi
 ---
 
-`QrDisplayApi` shows a QR code at the edge of one player's screen. A player can scan it with a phone, for example to open a sign-in or registration page on the phone without typing a URL. MineAuth uses it for the link of `/ma register`.
+`QrDisplayApi` shows a QR code on the right side of one player's screen. A player can scan it with a phone, for example to open a sign-in or registration page on the phone without typing a URL. MineAuth uses it for the **[Show QR code]** button of `/ma register`.
 
 ## Requirements
 
 The QR code is drawn only with packets: MineAuth adds nothing to the world or to the player's inventory. The packets are sent with [PacketEvents](https://modrinth.com/plugin/packetevents), which is a soft dependency of MineAuth.
 
 - Install PacketEvents 2.14.0 or later (the first release that supports Minecraft 26.3) on the server.
-- Without PacketEvents, MineAuth starts normally, but `QrDisplayApi.get(server)` returns `null` and `/ma register` shows only the link and the code.
+- Without PacketEvents, MineAuth starts normally, but `QrDisplayApi.get(server)` returns `null` and `/ma register` does not show the **[Show QR code]** button.
 
-## Display Modes
+## How It Is Drawn
 
-`QrDisplayMode` selects how the QR code is drawn. Only the player who receives it can see it.
+The QR code is made of text displays that exist only on the client of the player who receives it. Each text display draws one black or white rectangle with its background color. The text displays ride the player and always face the camera, so the QR code stays on the right side of the screen while the player moves. They ride the player only on the client: the server does not see them as passengers, so they do not prevent teleports.
 
-| Mode | Where it appears | How it is drawn |
-|------|------------------|-----------------|
-| `MAP` | Bottom left of the screen (bottom right for left-handed players) | A map in the off hand. The map exists only on the client, and the real off-hand item comes back when the QR code is hidden. |
-| `TEXT_DISPLAY` | Right side of the screen | Text displays that ride the player and always face the camera. Each one draws a black or white rectangle with its background color. |
-| `BLOCK_DISPLAY` | Right side of the screen | Block displays of black and white concrete that ride the player and always face the camera. |
-
-The displays of `TEXT_DISPLAY` and `BLOCK_DISPLAY` ride the player only on the client. The server does not see them as passengers, so they do not prevent teleports.
-
-The displays are attached to the top of the player's head, which is a little above the camera. When the player looks up or down, the QR code of `TEXT_DISPLAY` and `BLOCK_DISPLAY` therefore moves on the screen and changes size; at a 45-degree downward angle it can reach the right edge. Its position also depends on the field of view and the aspect ratio of the window, and a wall closer than 0.8 blocks hides it. `MAP` is not affected by any of these.
+The text displays are attached to the top of the player's head, which is a little above the camera. When the player looks up or down, the QR code therefore moves on the screen and changes size; at a 45-degree downward angle it can reach the right edge. Its position also depends on the field of view and the aspect ratio of the window, and a wall closer than 0.8 blocks hides it.
 
 ## Usage
 
@@ -32,11 +24,10 @@ Get the API from the `ServicesManager` and call `show`. A player can have one QR
 
 ```kotlin
 import party.morino.mineauth.api.qr.QrDisplayApi
-import party.morino.mineauth.api.qr.QrDisplayMode
 import java.time.Duration
 
 val qr = QrDisplayApi.get(server) ?: return // PacketEvents is not installed
-qr.show(player, "https://example.com/login", QrDisplayMode.MAP, Duration.ofMinutes(5))
+qr.show(player, "https://example.com/login", Duration.ofMinutes(5))
 
 // Later, for example when the link has been used
 qr.hide(player)
@@ -44,20 +35,20 @@ qr.hide(player)
 
 | Method | Description |
 |--------|-------------|
-| `show(player, content, mode, duration)` | Shows `content` as a QR code. `mode` defaults to `MAP`. When `duration` is `null` (the default), the QR code stays until `hide` is called. Throws `IllegalArgumentException` when `content` is empty or too long for a QR code. |
+| `show(player, content, duration)` | Shows `content` as a QR code. When `duration` is `null` (the default), the QR code stays until `hide` is called. Throws `IllegalArgumentException` when `content` is empty or too long for a QR code. |
 | `hide(player)` | Hides the QR code. Does nothing when no QR code is shown. |
 | `isShowing(player)` | Returns `true` while a QR code is shown. |
 
 The methods can be called from any thread. MineAuth hides the QR code by itself when the player leaves, changes worlds, or respawns, and when MineAuth is disabled.
 
 <Callout type="warn">
-Anyone who can see the player's screen, for example on a stream, can scan the QR code. Do not show a secret that a player would not paste into chat, or keep its lifetime short and make it usable only once, as `/ma register` does.
+Anyone who can see the player's screen, for example on a stream, can scan the QR code. Show a secret only when the player asks for it, as the button of `/ma register` does, and keep its lifetime short and make it usable only once.
 </Callout>
 
 ## Trying It In Game
 
-`/ma qr show <mode> <content>` shows a QR code to the player who runs the command, and `/ma qr hide` hides it. Both need the `mineauth.qr.preview` permission. Use them to compare the display modes on your server.
+`/ma qr show <content>` shows a QR code to the player who runs the command, and `/ma qr hide` hides it. Both need the `mineauth.qr.preview` permission.
 
 ```
-/ma qr show block_display https://example.com/
+/ma qr show https://example.com/
 ```
