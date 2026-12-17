@@ -25,6 +25,7 @@ import party.morino.mineauth.core.plugin.pluginModule
 import party.morino.mineauth.core.database.DatabaseConnector
 import party.morino.mineauth.core.commands.OAuthClientCommand
 import party.morino.mineauth.core.commands.PasskeyCommand
+import party.morino.mineauth.core.commands.QrCommand
 import party.morino.mineauth.core.commands.RegisterCommand
 import party.morino.mineauth.core.commands.ReloadCommand
 import party.morino.mineauth.core.file.data.MineAuthConfig
@@ -36,6 +37,7 @@ import party.morino.mineauth.core.commands.parser.ClientIdParser
 import party.morino.mineauth.core.commands.parser.ServiceNameParser
 import party.morino.mineauth.core.file.load.FileUtils
 import party.morino.mineauth.core.integration.IntegrationInitializer
+import party.morino.mineauth.core.qr.QrDisplayInitializer
 import party.morino.mineauth.core.utils.Argon2Gate
 import party.morino.mineauth.core.web.WebServer
 import party.morino.mineauth.core.web.router.auth.oauth.RefreshTokenResponseCache
@@ -50,6 +52,9 @@ open class MineAuth: SuspendingJavaPlugin() {
         // MineAuth本体のエンドポイントを公開する名前空間（/api/v1/plugins/mineauth）
         const val CORE_NAMESPACE = "mineauth"
 
+        // PacketEvents のプラグイン名（plugin.yml の name）。QR コードの表示にだけ使うソフト依存
+        private const val PACKETEVENTS = "packetevents"
+
         // 失効レコードのクリーンアップの間隔（1時間）。Bukkitのタイマーは20tickで1秒
         private const val REVOCATION_CLEANUP_PERIOD_TICKS = 20L * 60 * 60
 
@@ -61,6 +66,9 @@ open class MineAuth: SuspendingJavaPlugin() {
 
     // 失効レコードのクリーンアップのタイマー（データベースを閉じる前に止めるために保持する）
     private var revocationCleanupTask: BukkitTask? = null
+
+    // QR コードの表示を止める関数（PacketEvents が無ければ null）
+    private var stopQrDisplay: (() -> Unit)? = null
 
     override suspend fun onEnableAsync() {
         println("MineAuth is enabling...")
@@ -74,6 +82,7 @@ open class MineAuth: SuspendingJavaPlugin() {
         FileUtils.settingDatabase()
         startRevocationCleanup()
         IntegrationInitializer.initialize()
+        startQrDisplay()
         Bukkit.getScheduler().runTaskAsynchronously(plugin, Runnable {
             logger.info("MineAuth is enabled!")
             WebServer.settingServer()
@@ -93,6 +102,19 @@ open class MineAuth: SuspendingJavaPlugin() {
             REVOCATION_CLEANUP_DELAY_TICKS,
             REVOCATION_CLEANUP_PERIOD_TICKS
         )
+    }
+
+    /**
+     * QR コードの表示（QrDisplayApi）を有効にする
+     * パケットで表示するため、ソフト依存の PacketEvents が無ければ有効にしない
+     */
+    private fun startQrDisplay() {
+        // QrDisplayInitializer は PacketEvents のクラスを参照するので、無いことを確かめるまで触れない
+        if (!server.pluginManager.isPluginEnabled(PACKETEVENTS)) {
+            logger.info("PacketEvents is not installed. QR code display is disabled.")
+            return
+        }
+        stopQrDisplay = QrDisplayInitializer.start(this)
     }
 
     /**
@@ -159,6 +181,7 @@ open class MineAuth: SuspendingJavaPlugin() {
         }
         // 他の後始末が失敗してもGlobalTranslatorに古いストアを残さないよう、依存の無い翻訳の登録解除を先に行う
         GlobalContext.get().get<TranslationManager>().unload()
+        stopQrDisplay?.invoke()
         WebServer.stopServer()
         revocationCleanupTask?.cancel()
         FileUtils.closeDatabase()
@@ -192,6 +215,7 @@ open class MineAuth: SuspendingJavaPlugin() {
                 OAuthClientCommand(),
                 ServiceAccountCommand(),
                 VersionCommand(),
+                QrCommand(),
             )
         }
     }

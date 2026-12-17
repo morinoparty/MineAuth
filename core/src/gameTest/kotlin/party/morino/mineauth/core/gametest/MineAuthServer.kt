@@ -14,7 +14,8 @@ import party.morino.fukurou.server.paper.Paper
 /**
  * MineAuth を入れた Paper サーバー（fukurou の拡張 1 つ = サーバー 1 台）
  *
- * テスト対象の shadowJar（-Dfukurou.plugin.mineauth）と、plugin.yml でハード依存にしている LuckPerms を入れて起動する。
+ * テスト対象の shadowJar（-Dfukurou.plugin.mineauth）と、plugin.yml でハード依存にしている LuckPerms、
+ * QR コードの表示に使う PacketEvents を入れて起動する。
  * ダイアログの操作とオンラインのプレイヤーの情報を確かめるため、プレイヤー（クライアント）を 1 人参加させる。
  */
 class MineAuthServer : GameServerExtension() {
@@ -40,6 +41,8 @@ class MineAuthServer : GameServerExtension() {
             underTest(PluginSource.systemProperty("mineauth"))
             // ハード依存（depend: [LuckPerms]）なので、無いと MineAuth が有効化されない
             dependency(PluginSource.url(LUCKPERMS_URL, LUCKPERMS_SHA256))
+            // ソフト依存。QR コードの画面表示（QrDisplayGameTest）に使う
+            dependency(PluginSource.url(PACKETEVENTS_URL, PACKETEVENTS_SHA256))
         }
         // 起動前にサーバーディレクトリへ書かれるので、MineAuth は初回起動からこの config.json を読む
         file("plugins/MineAuth/config.json", configJson(port(HTTP_PORT)))
@@ -59,6 +62,12 @@ class MineAuthServer : GameServerExtension() {
 
         // Modrinth は sha1 と sha512 しか公開しないので、それらと一致したファイルから計算した sha256
         private const val LUCKPERMS_SHA256 = "49cecb66fa1fd22a133039a490e9c1e5095a238e7cd66eb9d2a16fe6c897550d"
+
+        // Minecraft 26.3 に対応する PacketEvents（Modrinth の 2.15.1+spigot。26.3 は 2.14.0 から対応）
+        private const val PACKETEVENTS_URL = "https://cdn.modrinth.com/data/HYKaKraK/versions/qayhOCO2/packetevents-spigot-2.15.1.jar"
+
+        // Modrinth の sha512 と一致したファイルから計算した sha256
+        private const val PACKETEVENTS_SHA256 = "7574f06ce5bbe2fc6c342c220465eeba4bae95b1aa9765d7ae2c636f370ddd53"
 
         /**
          * plugins/MineAuth/config.json の内容を作る

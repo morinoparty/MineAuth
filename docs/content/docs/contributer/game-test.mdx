@@ -13,12 +13,14 @@ The unit tests cover the logic of MineAuth. The game tests cover only what needs
 - The relocated Ktor and Jetty server answers on a real server. `/.well-known/openid-configuration` returns an `issuer` equal to `server.baseUrl`, and `/.well-known/jwks.json` publishes a key.
 - `/mineauth reload` run from the console (RCON) restarts the HTTP server, and the endpoints answer again with the same key. The command runs asynchronously and its messages are not part of the RCON reply, so the test waits for Ktor's `Responding at` line in the server log and checks that the restart-failure error was not logged.
 - A service token works from end to end. A real client fills in the `/mineauth service create` dialog, the console issues a token, and `GET /api/v1/plugins/mineauth/players/{player}` returns `401` without the token and the activity of the online player with it.
+- A QR code shown with `QrDisplayApi` is drawn by the client. The test runs `/mineauth qr show`, takes a screenshot, and reads the QR code in it with ZXing.
 
 | File | Role |
 |------|------|
-| `MineAuthServer.kt` | The fukurou `GameServerExtension`. It starts one Paper server with the MineAuth shadow JAR and LuckPerms (a hard dependency). `port("api")` picks a free HTTP port, and `file` writes a `plugins/MineAuth/config.json` with that port and `baseUrl` `http://127.0.0.1:<port>` before the server starts. One real client, `Alice`, joins. |
+| `MineAuthServer.kt` | The fukurou `GameServerExtension`. It starts one Paper server with the MineAuth shadow JAR, LuckPerms (a hard dependency) and PacketEvents (a soft dependency used by the QR code display). `port("api")` picks a free HTTP port, and `file` writes a `plugins/MineAuth/config.json` with that port and `baseUrl` `http://127.0.0.1:<port>` before the server starts. One real client, `Alice`, joins. |
 | `MineAuthGameTest.kt` | The tests of startup and reload. They call the HTTP server with `server.http("api")` and retry with `eventually` while it starts. |
 | `ServiceTokenGameTest.kt` | The service token test. |
+| `QrDisplayGameTest.kt` | The QR code display test. The QR code contains a fixed URL and no secret, because the screenshots are published. |
 | `CommandFeedback.kt` | Runs a console command inside the server (`server.run`) and reads the copy text of the reply. The full token exists only in that click event, so it never reaches RCON or a log. |
 
 The OAuth authorization code flow is not tested here, because players sign in with a passkey in a browser.
@@ -81,4 +83,4 @@ fukurou records the URL and the first 4096 characters of the request and respons
 
 Each run starts a real server, which takes minutes. Add a game test only when the behavior cannot be checked by a unit test, for example when it depends on how Paper loads the plugin. Prefer adding an assertion to an existing test over adding a new test, and do not add more players than the test needs.
 
-When `paper-api` is updated to a new Minecraft version, update `DEFAULT_MINECRAFT_VERSION` and the LuckPerms build in `MineAuthServer.kt` and `MINECRAFT_VERSION` of the `game-test` job in `preview.yml` together.
+When `paper-api` is updated to a new Minecraft version, update `DEFAULT_MINECRAFT_VERSION`, the LuckPerms build and the PacketEvents build in `MineAuthServer.kt` and `MINECRAFT_VERSION` of the `game-test` job in `preview.yml` together.

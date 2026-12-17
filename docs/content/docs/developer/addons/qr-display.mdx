@@ -1,0 +1,54 @@
+---
+title: QR Code Display
+description: Show a QR code at the edge of a player's screen with QrDisplayApi
+---
+
+`QrDisplayApi` shows a QR code on the right side of one player's screen. A player can scan it with a phone, for example to open a sign-in or registration page on the phone without typing a URL. MineAuth uses it for the **[Show QR code]** button of `/ma register`.
+
+## Requirements
+
+The QR code is drawn only with packets: MineAuth adds nothing to the world or to the player's inventory. The packets are sent with [PacketEvents](https://modrinth.com/plugin/packetevents), which is a soft dependency of MineAuth.
+
+- Install PacketEvents 2.14.0 or later (the first release that supports Minecraft 26.3) on the server.
+- Without PacketEvents, MineAuth starts normally, but `QrDisplayApi.get(server)` returns `null` and `/ma register` does not show the **[Show QR code]** button.
+
+## How It Is Drawn
+
+The QR code is made of text displays that exist only on the client of the player who receives it. Each text display draws one black or white rectangle with its background color. The text displays ride the player and always face the camera, so the QR code stays on the right side of the screen while the player moves. They ride the player only on the client: the server does not see them as passengers, so they do not prevent teleports.
+
+The text displays are attached to the top of the player's head, which is a little above the camera. When the player looks up or down, the QR code therefore moves on the screen and changes size; at a 45-degree downward angle it can reach the right edge. Its position also depends on the field of view and the aspect ratio of the window, and a wall closer than 0.8 blocks hides it.
+
+## Usage
+
+Get the API from the `ServicesManager` and call `show`. A player can have one QR code at a time; showing a new one replaces the previous one.
+
+```kotlin
+import party.morino.mineauth.api.qr.QrDisplayApi
+import java.time.Duration
+
+val qr = QrDisplayApi.get(server) ?: return // PacketEvents is not installed
+qr.show(player, "https://example.com/login", Duration.ofMinutes(5))
+
+// Later, for example when the link has been used
+qr.hide(player)
+```
+
+| Method | Description |
+|--------|-------------|
+| `show(player, content, duration)` | Shows `content` as a QR code. When `duration` is `null` (the default), the QR code stays until `hide` is called. Throws `IllegalArgumentException` when `content` is empty or too long for a QR code. |
+| `hide(player)` | Hides the QR code. Does nothing when no QR code is shown. |
+| `isShowing(player)` | Returns `true` while a QR code is shown. |
+
+The methods can be called from any thread. MineAuth hides the QR code by itself when the player leaves, changes worlds, or respawns, and when MineAuth is disabled.
+
+<Callout type="warn">
+Anyone who can see the player's screen, for example on a stream, can scan the QR code. Show a secret only when the player asks for it, as the button of `/ma register` does, and keep its lifetime short and make it usable only once.
+</Callout>
+
+## Trying It In Game
+
+`/ma qr show <content>` shows a QR code to the player who runs the command, and `/ma qr hide` hides it. Both need the `mineauth.qr.preview` permission.
+
+```
+/ma qr show https://example.com/
+```
