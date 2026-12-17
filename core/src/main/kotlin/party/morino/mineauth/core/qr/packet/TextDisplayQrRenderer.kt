@@ -11,6 +11,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity
 import com.github.shynixn.mccoroutine.bukkit.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -62,40 +64,67 @@ class TextDisplayQrRenderer(private val plugin: Plugin) : QrRenderer {
                 dark = dark,
             )
         }
+        // Bukkit のエンティティから読む値は、メインスレッドで先に読んでおく
         val eye = player.eyeLocation
         val pitch = eye.pitch
         val aboveEye = originAboveEye(player)
-        pieces.forEach { piece ->
-            player.sendPacket(
-                WrapperPlayServerSpawnEntity(
-                    piece.id,
-                    Optional.of(UUID.randomUUID()),
-                    EntityTypes.TEXT_DISPLAY,
-                    // 乗せた時点でクライアントが頭の上に動かすので、近くに出せばよい
-                    Vector3d(eye.x, eye.y, eye.z),
-                    0f,
-                    0f,
-                    0f,
-                    0,
-                    Optional.empty(),
-                ),
-            )
-            player.sendPacket(WrapperPlayServerEntityMetadata(piece.id, metadata(piece, pitch, aboveEye)))
-        }
-        val ids = pieces.map { it.id }
-        // 本物の乗客がいれば残したまま、Text Display を乗せる
         val realPassengers = player.passengers.map { it.entityId }
-        player.sendPacket(WrapperPlayServerSetPassengers(player.entityId, (realPassengers + ids).toIntArray()))
+        val ids = pieces.map { it.id }
 
-        val tracking = followPitch(player, pieces, pitch, aboveEye)
+        // 数百個のパケットを作って送る処理は IO のスレッドで行い、続けて角度を追う
+        val display = plugin.launch {
+            withContext(Dispatchers.IO) {
+                pieces.forEach { piece ->
+                    player.sendPacket(
+                        WrapperPlayServerSpawnEntity(
+                            piece.id,
+                            Optional.of(UUID.randomUUID()),
+                            EntityTypes.TEXT_DISPLAY,
+                            // 乗せた時点でクライアントが頭の上に動かすので、近くに出せばよい
+                            Vector3d(eye.x, eye.y, eye.z),
+                            0f,
+                            0f,
+                            0f,
+                            0,
+                            Optional.empty(),
+                        ),
+                    )
+                    player.sendPacket(WrapperPlayServerEntityMetadata(piece.id, metadata(piece, pitch, aboveEye)))
+                }
+                // 本物の乗客がいれば残したまま、Text Display を乗せる
+                player.sendPacket(WrapperPlayServerSetPassengers(player.entityId, (realPassengers + ids).toIntArray()))
+            }
+            followPitch(player, pieces, pitch, aboveEye)
+        }
+
         val hidden = AtomicBoolean(false)
         return QrRenderSession {
             if (!hidden.compareAndSet(false, true)) return@QrRenderSession
-            tracking.cancel()
-            player.sendPacket(WrapperPlayServerDestroyEntities(*ids.toIntArray()))
-            // 乗客の一覧を本物に戻す
-            player.sendPacket(WrapperPlayServerSetPassengers(player.entityId, player.passengers.map { it.entityId }.toIntArray()))
+            if (!plugin.isEnabled) {
+                // 無効化の途中ではコルーチンを始められないので、その場で消す（表示を送り終えてから時間が経っている）
+                display.cancel()
+                destroy(player, ids)
+                return@QrRenderSession
+            }
+            plugin.launch {
+                // 表示のパケットを送っている途中なら、送り終えるのを待ってから消す（後から召喚が届いて残らないように）
+                display.cancelAndJoin()
+                withContext(Dispatchers.IO) { destroy(player, ids) }
+            }
         }
+    }
+
+    /**
+     * Text Display を消す
+     *
+     * 消えたエンティティはクライアントが乗客の一覧からも外すので、乗客の一覧は送り直さない。
+     * 送り直すと、続けて表示した新しい QR コードのパケットより後に届いたときに、新しい Text Display を降ろしてしまう
+     *
+     * @param player 表示していたプレイヤー
+     * @param ids 消す Text Display の番号
+     */
+    private fun destroy(player: Player, ids: List<Int>) {
+        player.sendPacket(WrapperPlayServerDestroyEntities(*ids.toIntArray()))
     }
 
     /**
@@ -108,26 +137,24 @@ class TextDisplayQrRenderer(private val plugin: Plugin) : QrRenderer {
      * @param pieces 召喚した Text Display
      * @param initialPitch 召喚したときの角度
      * @param initialAboveEye 召喚したときの原点と視点の高さの差
-     * @return 追跡のコルーチン（表示を消すときに止める）
      */
-    private fun followPitch(player: Player, pieces: List<Piece>, initialPitch: Float, initialAboveEye: Float) =
-        plugin.launch {
-            var sentPitch = initialPitch
-            var sentAboveEye = initialAboveEye
-            while (isActive && player.isOnline) {
-                delay(CHECK_INTERVAL)
-                val pitch = player.location.pitch
-                val aboveEye = originAboveEye(player)
-                if (abs(pitch - sentPitch) < PITCH_THRESHOLD && aboveEye == sentAboveEye) continue
-                sentPitch = pitch
-                sentAboveEye = aboveEye
-                withContext(Dispatchers.IO) {
-                    pieces.forEach { piece ->
-                        player.sendPacket(WrapperPlayServerEntityMetadata(piece.id, movement(piece, pitch, aboveEye)))
-                    }
+    private suspend fun followPitch(player: Player, pieces: List<Piece>, initialPitch: Float, initialAboveEye: Float) {
+        var sentPitch = initialPitch
+        var sentAboveEye = initialAboveEye
+        while (currentCoroutineContext().isActive && player.isOnline) {
+            delay(CHECK_INTERVAL)
+            val pitch = player.location.pitch
+            val aboveEye = originAboveEye(player)
+            if (abs(pitch - sentPitch) < PITCH_THRESHOLD && aboveEye == sentAboveEye) continue
+            sentPitch = pitch
+            sentAboveEye = aboveEye
+            withContext(Dispatchers.IO) {
+                pieces.forEach { piece ->
+                    player.sendPacket(WrapperPlayServerEntityMetadata(piece.id, movement(piece, pitch, aboveEye)))
                 }
             }
         }
+    }
 
     /**
      * 召喚したときに送る、長方形を背景色で描くためのメタデータ
