@@ -90,20 +90,24 @@ class RegisterCommand : KoinComponent {
      *
      * 画面に映った QR コードは周りの人や配信の視聴者にも読み取れるので、自動では表示せず、プレイヤーが押したときだけ表示する。
      * トークンをコマンドの文字列に載せないよう、ボタンはクリックのコールバックにする。
-     * PacketEvents が無いサーバーではボタンを出さない。QR コードはリンクと同じ期限で消え、登録画面でリンクを使ったときにも消える
+     * PacketEvents が無いサーバーではボタンを出さない。QR コードは押してから [QR_DISPLAY_DURATION] か、リンクの期限のどちらか早いほうで消え、
+     * 登録画面でリンクを使ったときにも消える
      *
      * @param player 表示するプレイヤー
      * @param link トークンを含む登録リンク
      */
     private fun offerQrCode(player: Player, link: String) {
         if (QrDisplayApi.get(Bukkit.getServer()) == null) return
-        // ボタンを押した時刻から、リンクの残りの期限まで表示する
         val expiresAt = System.currentTimeMillis() + ENROLLMENT_LIFETIME_MS
         val lifetime = Duration.ofMillis(ENROLLMENT_LIFETIME_MS)
         val callback = ClickEvent.callback(
             {
                 val remaining = Duration.ofMillis(expiresAt - System.currentTimeMillis())
-                if (!remaining.isNegative) QrDisplayApi.get(Bukkit.getServer())?.show(player, link, remaining)
+                if (!remaining.isNegative) {
+                    // 周りの人や配信の視聴者に読まれる時間を減らすため、表示は短くする。消えたらボタンでもう一度出せる
+                    val shown = minOf(remaining, QR_DISPLAY_DURATION)
+                    QrDisplayApi.get(Bukkit.getServer())?.show(player, link, shown)
+                }
             },
             // 消した後にもう一度表示できるよう、回数は制限せず、リンクと同じ期限で無効にする
             ClickCallback.Options.builder().uses(ClickCallback.UNLIMITED_USES).lifetime(lifetime).build(),
@@ -120,5 +124,8 @@ class RegisterCommand : KoinComponent {
     private companion object {
         // リンクとコードの有効期間
         const val ENROLLMENT_LIFETIME_MS = 15 * 60 * 1000L
+
+        // QR コードを画面に出しておく時間
+        val QR_DISPLAY_DURATION: Duration = Duration.ofSeconds(30)
     }
 }
