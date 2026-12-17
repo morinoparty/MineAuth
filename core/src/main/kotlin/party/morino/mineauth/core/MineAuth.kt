@@ -52,6 +52,9 @@ open class MineAuth: SuspendingJavaPlugin() {
         // MineAuth本体のエンドポイントを公開する名前空間（/api/v1/plugins/mineauth）
         const val CORE_NAMESPACE = "mineauth"
 
+        // PacketEvents のプラグイン名（plugin.yml の name）。QR コードの表示にだけ使うソフト依存
+        private const val PACKETEVENTS = "packetevents"
+
         // 失効レコードのクリーンアップの間隔（1時間）。Bukkitのタイマーは20tickで1秒
         private const val REVOCATION_CLEANUP_PERIOD_TICKS = 20L * 60 * 60
 
@@ -106,7 +109,8 @@ open class MineAuth: SuspendingJavaPlugin() {
      * パケットで表示するため、ソフト依存の PacketEvents が無ければ有効にしない
      */
     private fun startQrDisplay() {
-        if (!QrDisplayInitializer.isAvailable(this)) {
+        // QrDisplayInitializer は PacketEvents のクラスを参照するので、無いことを確かめるまで触れない
+        if (!server.pluginManager.isPluginEnabled(PACKETEVENTS)) {
             logger.info("PacketEvents is not installed. QR code display is disabled.")
             return
         }

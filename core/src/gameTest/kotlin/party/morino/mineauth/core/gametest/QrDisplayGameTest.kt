@@ -47,17 +47,28 @@ class QrDisplayGameTest {
         val alice = arena.alice
         // 水平に前を向かせ、どの方式も同じ視点で撮る
         alice.look(0f, 0f)
-        val screenshot = step("show the QR code ($mode)") {
-            alice.sendCommand("mineauth qr show $mode $CONTENT")
-            alice.awaitChat(Regex("Showing the QR code"))
-            // パケットが届いて描かれるまで待つ。オフハンドの地図は画面の左下でチャット欄と重なるので、
-            // チャットが消える（表示から 10 秒）まで待つ
-            pause(if (mode == "map") CHAT_FADE else 2.seconds)
-            alice.screenshot("qr-$mode")
+        try {
+            val screenshot = step("show the QR code ($mode)") {
+                alice.sendCommand("mineauth qr show $mode $CONTENT")
+                alice.awaitChat(Regex("Showing the QR code"))
+                // パケットが届いて描かれるまで待つ。オフハンドの地図は画面の左下でチャット欄と重なるので、
+                // チャットが消える（表示から 10 秒）まで待つ
+                pause(if (mode == "map") CHAT_FADE else 2.seconds)
+                alice.screenshot("qr-$mode")
+            }
+            assertEquals(CONTENT, read(screenshot))
+            // 斜め下を向いたときの位置も記録する（Display は視点と乗る位置の高さの差だけ画面上でずれる）。比較用なので読み取りは確かめない
+            step("look obliquely ($mode)") {
+                alice.look(OBLIQUE_YAW, OBLIQUE_PITCH)
+                pause(1.seconds)
+                alice.screenshot("qr-$mode-oblique")
+            }
+        } finally {
+            // サーバーは他のテストと共有するので、失敗しても QR コードを残さない（ダイアログの座標のクリックを妨げる）
+            alice.sendCommand("mineauth qr hide")
+            alice.awaitChat(Regex("Hid the QR code"))
+            alice.look(0f, 0f)
         }
-        assertEquals(CONTENT, read(screenshot))
-        alice.sendCommand("mineauth qr hide")
-        alice.awaitChat(Regex("Hid the QR code"))
     }
 
     /**
@@ -78,8 +89,13 @@ class QrDisplayGameTest {
     }
 
     private companion object {
-        // 公開される result.json とスクリーンショットに残るので、トークンなどの秘密は入れない
-        const val CONTENT = "https://example.com/mineauth/qr-display-test"
+        // /mineauth register の登録リンクと同じ長さ（トークンは 43 文字）にし、本番と同じ細かさの QR コードで確かめる。
+        // 公開される result.json とスクリーンショットに残るので、本物のトークンは入れない
+        val CONTENT = "https://auth.example.com/passkey/enroll#token=" + "x".repeat(43)
+
+        // 斜めの視点（南東を向き、45 度下を見る）
+        const val OBLIQUE_YAW = -45f
+        const val OBLIQUE_PITCH = 45f
 
         // チャットのメッセージが画面から消えるまでの時間（10 秒）に余裕を足したもの
         val CHAT_FADE = 12.seconds

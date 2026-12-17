@@ -13,22 +13,12 @@ import party.morino.mineauth.core.qr.packet.OffhandMapOverride
 import party.morino.mineauth.core.qr.packet.TextDisplayStyle
 
 /**
- * PacketEvents がある場合だけ QR コードの表示を有効にする
+ * QR コードの表示を有効にする
  *
- * PacketEvents のクラスに触れるのはこのクラスの [start] と packet パッケージだけにする。
- * [isAvailable] で確かめてから呼べば、PacketEvents が無いサーバーで NoClassDefFoundError にならない
+ * PacketEvents のクラスに触れるのはこのクラスと packet パッケージだけにする。
+ * 呼び出し元（MineAuth）が PacketEvents の有無を確かめてから触れるので、PacketEvents が無いサーバーではこのクラス自体を読み込まない
  */
 object QrDisplayInitializer {
-    // PacketEvents のプラグイン名（plugin.yml の name）
-    private const val PACKETEVENTS = "packetevents"
-
-    /**
-     * PacketEvents が有効かどうか
-     *
-     * @param plugin MineAuth
-     */
-    fun isAvailable(plugin: JavaPlugin): Boolean = plugin.server.pluginManager.isPluginEnabled(PACKETEVENTS)
-
     /**
      * QR コードの表示を有効にし、ServicesManager に登録する
      *

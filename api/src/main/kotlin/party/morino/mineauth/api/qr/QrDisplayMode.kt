@@ -17,7 +17,7 @@ enum class QrDisplayMode {
     /**
      * 背景色だけの Text Display を並べて QR コードを描く
      *
-     * プレイヤーに乗せた Text Display を常にカメラへ向け、画面の右側に固定する。ブロックの向こう側にも描かれる。
+     * プレイヤーに乗せた Text Display を常にカメラへ向け、画面の右側に固定する。
      */
     TEXT_DISPLAY,
 
