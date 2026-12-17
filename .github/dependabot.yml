@@ -35,3 +35,43 @@ updates:
         patterns:
           - "vite"
           - "vite-plus"
+  # 認可画面 (core/src/main/frontend)。Gradle のビルド中に pnpm でビルドし、プラグインに同梱する
+  - package-ecosystem: "npm"
+    directory: "/core/src/main/frontend"
+    schedule:
+      interval: "weekly"
+    groups:
+      pandacss:
+        patterns:
+          - "@pandacss/*"
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+      vite:
+        patterns:
+          - "vite"
+          - "@vitejs/*"
+          - "vite-plugin-*"
+  # もりのパーティー向けの認可画面テンプレート (templates/morinoparty-authorize)。core/src/main/frontend と同じ依存を使う
+  - package-ecosystem: "npm"
+    directory: "/templates/morinoparty-authorize"
+    schedule:
+      interval: "weekly"
+    groups:
+      pandacss:
+        patterns:
+          - "@pandacss/*"
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+      vite:
+        patterns:
+          - "vite"
+          - "@vitejs/*"
+          - "vite-plugin-*"
