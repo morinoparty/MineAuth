@@ -86,7 +86,7 @@ class TextDisplayQrRenderer : QrRenderer {
         return DisplayMetadata.common(translation, Vector3f(scaleX, scaleY, 1f)) + listOf(
             EntityData(DisplayMetadata.TEXT, EntityDataTypes.ADV_COMPONENT, SPACE),
             EntityData(DisplayMetadata.BACKGROUND_COLOR, EntityDataTypes.INT, if (dark) BLACK else WHITE),
-            EntityData(DisplayMetadata.TEXT_STYLE_FLAGS, EntityDataTypes.BYTE, NO_STYLE),
+            EntityData(DisplayMetadata.TEXT_STYLE_FLAGS, EntityDataTypes.BYTE, SEE_THROUGH),
         )
     }
 
@@ -105,8 +105,8 @@ class TextDisplayQrRenderer : QrRenderer {
         const val BLACK = 0xFF000000.toInt()
         const val WHITE = 0xFFFFFFFF.toInt()
 
-        // 文字の影・透過・既定の背景色をすべて使わない
-        const val NO_STYLE: Byte = 0
+        // ブロックの向こう側にも描く（see-through）。影と既定の背景色は使わない
+        const val SEE_THROUGH: Byte = 0x02
 
         val SPACE = Component.text(" ")
     }

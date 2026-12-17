@@ -39,12 +39,13 @@ class QrDisplayGameTest {
                 alice.screenshot("qr")
             }
             assertEquals(CONTENT, read(screenshot))
-            // 斜め下を向いたときの位置も記録する（Text Display は視点と乗る位置の高さの差だけ画面上でずれる）。記録用なので読み取りは確かめない
-            step("look obliquely") {
+            // 斜め下を向いても画面の端で欠けないこと（視点と乗る位置の高さの差で、QR コードは少し動いて大きくなる）
+            val oblique = step("look obliquely") {
                 alice.look(OBLIQUE_YAW, OBLIQUE_PITCH)
                 pause(1.seconds)
                 alice.screenshot("qr-oblique")
             }
+            assertEquals(CONTENT, read(oblique))
         } finally {
             // サーバーは他のテストと共有するので、失敗しても QR コードを残さない（ダイアログの座標のクリックを妨げる）
             alice.sendCommand("mineauth qr hide")
