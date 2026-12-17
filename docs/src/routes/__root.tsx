@@ -16,6 +16,9 @@ export const Route = createRootRoute({
             { name: "description", content: "OAuth2 and OpenID Connect authentication plugin for Minecraft" },
         ],
         links: [
+            // ファビコン (public/)。BASE_PATH 配下のプレビューでも解決できるよう、URL には base を付ける
+            { rel: "icon", href: `${import.meta.env.BASE_URL}favicon.ico`, sizes: "32x32" },
+            { rel: "apple-touch-icon", href: `${import.meta.env.BASE_URL}apple-touch-icon.png` },
             // Tailwind のレイヤー順を先に確定させるため、app.css を tokens.css より前に読み込む
             { rel: "stylesheet", href: appCss },
             { rel: "stylesheet", href: tokensCss },
