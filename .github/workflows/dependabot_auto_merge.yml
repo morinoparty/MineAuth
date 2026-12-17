@@ -1,6 +1,6 @@
 name: Dependabot auto-merge
 
-# Dependabot の PR を、Check pull request (ビルド・テスト・docs のチェック) と preview.yml (ビルド・in-game テスト・docs のビルド) が同じコミットですべて成功してから squash マージする。
+# Dependabot の PR を、Check pull request (ビルド・テスト・認可画面テンプレートのビルド・docs のチェック) と preview.yml (ビルド・in-game テスト・docs のビルド) が同じコミットですべて成功してから squash マージする。
 # gh pr merge --auto には頼らず、対象のワークフローのどれかが終わるたびに、すべてが成功しているかを確かめてからマージする。
 # workflow_run は既定のブランチのワークフロー定義で動き、PR のコードはチェックアウトも実行もしない。
 on:
