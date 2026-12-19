@@ -24,6 +24,10 @@ peerDependencyRules:
     allowedVersions:
         vite: "*"
 
+# 公開から 3 日 (4320 分) たっていない版は、推移的依存も含めて lockfile に入れない
+# Dependabot も同じ 3 日の条件で依存を解決するため、より新しい版が lockfile にあると docs の更新がすべて失敗する
+minimumReleaseAge: 4320
+
 # 公開直後の Vite+ を入れられるよう、pnpm の公開待ち期間から除外する
 # catalog の版を上げるときは、ここの版番号も合わせて更新する
 minimumReleaseAgeExclude:
