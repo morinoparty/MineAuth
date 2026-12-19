@@ -36,11 +36,6 @@ html {
     scrollbar-gutter: stable;
 }
 
-html > body[data-scroll-locked] {
-    margin-right: 0px !important;
-    --removed-body-scroll-bar-size: 0px !important;
-}
-
 /* 欧文は Satoshi、和文は源柔ゴシック */
 html,
 body {
@@ -67,9 +62,10 @@ h6 {
 /* ---- サイドバーとモバイルのヘッダーのボタンを MineAuth のドキュメント (mineauth.plugin.morino.party) にそろえる ---- */
 /* fumadocs-ui の DocsLayout をそのまま使い、見た目の差分だけを上書きする (fumadocs-ui のバージョンは固定している) */
 
+/* [data-id$="-viewport"] は Base UI の ScrollArea が付ける属性で、サイドバーのページ一覧のスクロール領域を指す */
 /* アイコンボタン (サイドバーの折りたたみ・開閉、検索、Modrinth / GitHub) は 32px 四方にする */
 :is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav, [data-sidebar-panel])
-    :is(a, button)[aria-label]:not([data-radix-scroll-area-viewport] *) {
+    :is(a, button)[aria-label]:not([data-id$="-viewport"] *) {
     width: 2rem;
     height: 2rem;
     padding: 0;
@@ -77,13 +73,13 @@ h6 {
 
 /* ボタンのアイコンは 16px、外部リンク (Modrinth / GitHub) のアイコンだけ 18px */
 :is(#nd-sidebar, #nd-sidebar-mobile, #nd-subnav, [data-sidebar-panel])
-    button[aria-label]:not([data-radix-scroll-area-viewport] *)
+    button[aria-label]:not([data-id$="-viewport"] *)
     svg {
     width: 1rem;
     height: 1rem;
 }
 
-:is(#nd-sidebar, #nd-sidebar-mobile) a[aria-label]:not([data-radix-scroll-area-viewport] *) svg {
+:is(#nd-sidebar, #nd-sidebar-mobile) a[aria-label]:not([data-id$="-viewport"] *) svg {
     width: 1.125rem;
     height: 1.125rem;
 }
@@ -100,22 +96,22 @@ h6 {
     background-color: transparent;
 }
 
-/* ホバー時の背景は MineAuth と同じく accent の 90% にする (fumadocs-ui 16.19 の既定は 50%) */
-:is(#nd-sidebar, #nd-sidebar-mobile) [data-radix-scroll-area-viewport] :is(a, button):not([data-active="true"]):hover {
+/* ホバー時の背景は MineAuth と同じく accent の 90% にする (fumadocs-ui の既定は 50%) */
+:is(#nd-sidebar, #nd-sidebar-mobile) [data-id$="-viewport"] :is(a, button):not([data-active="true"]):hover {
     background-color: color-mix(in oklab, var(--color-fd-accent) 90%, transparent);
 }
 
 /* 選択中のページは Chlorophyll の solid 色で塗りつぶす */
-:is(#nd-sidebar, #nd-sidebar-mobile) [data-radix-scroll-area-viewport] a[data-active="true"] {
+:is(#nd-sidebar, #nd-sidebar-mobile) [data-id$="-viewport"] a[data-active="true"] {
     background-color: var(--mpc-colors-color-palette-solid);
     color: var(--mpc-colors-color-palette-contrast);
 }
 
-:is(#nd-sidebar, #nd-sidebar-mobile) [data-radix-scroll-area-viewport] a[data-active="true"]:hover {
+:is(#nd-sidebar, #nd-sidebar-mobile) [data-id$="-viewport"] a[data-active="true"]:hover {
     background-color: var(--mpc-colors-color-palette-solid-emphasized);
 }
 
-/* コードブロックに MineAuth と同じ影を付ける (fumadocs-ui 16.19 では shadow-sm が外れている) */
+/* コードブロックに MineAuth と同じ影を付ける (fumadocs-ui の既定では影がない) */
 #nd-page figure.shiki {
     @apply shadow-sm;
 }
