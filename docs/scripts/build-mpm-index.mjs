@@ -85,7 +85,7 @@ if (errors.length > 0) {
 const index = {
     $schema: "https://repo.mpm.nikomaru.dev/schema/repository-index/v1.json",
     schemaVersion: 1,
-    name: "MineAuth",
+    name: "moripa:mineauth",
     generated: new Date().toISOString(),
     plugins,
     // さらに下流のリポジトリへリンクする場合はここに { index: "https://.../index.json" } を足す
