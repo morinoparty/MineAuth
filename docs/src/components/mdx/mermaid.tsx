@@ -38,11 +38,11 @@ function MermaidContent({ chart }: { chart: string }) {
     );
     const { default: mermaid } = use(cachePromise("mermaid", () => import("mermaid")));
 
+    // mermaid 13 は文字幅を canvas で計測してレイアウトするため、fontFamily に "inherit" を渡すと
+    // 計測できずラベルが箱からはみ出す。フォントは mermaid の既定に任せる
     mermaid.initialize({
         startOnLoad: false,
         securityLevel: "loose",
-        fontFamily: "inherit",
-        themeCSS: "margin: 1.5rem auto 0;",
         theme,
     });
 
@@ -53,7 +53,9 @@ function MermaidContent({ chart }: { chart: string }) {
     );
 
     return (
+        // mermaid 13 で themeCSS が廃止されたため、SVG の余白と中央寄せはラッパー側で指定する
         <div
+            style={{ display: "flex", justifyContent: "center", marginTop: "1.5rem" }}
             ref={(container) => {
                 if (container) bindFunctions?.(container);
             }}
