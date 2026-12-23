@@ -14,7 +14,7 @@
     "typecheck": "panda codegen --clean && tsc --noEmit"
   },
   "dependencies": {
-    "@morinoparty/chlorophyll-react": "1.1.0",
+    "@morinoparty/chlorophyll-react": "1.1.1",
     "blurhash": "2.0.5",
     "lucide-react": "1.94.0",
     "react": "19.3.1",
