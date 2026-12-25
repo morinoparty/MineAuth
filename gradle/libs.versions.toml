@@ -100,7 +100,7 @@ mysql-connector = { group = "com.mysql", name = "mysql-connector-j", version.ref
 
 vault-api = { group = "com.github.MilkBowl", name = "vaultAPI", version = "1.7.1" }
 # 6.3.0.1以降のAPIはMavenに公開されていないため、6.3.0.xで互換のある6.3.0.0を使う（実行は6.3.0.4で確認）
-quickshop-api = { group = "com.ghostchu", name = "quickshop-api", version = "6.3.0.0" }
+quickshop-api = { group = "com.ghostchu", name = "quickshop-api", version = "6.3.0.6" }
 luckperms-api = { group = "net.luckperms", name = "api", version = "5.5" }
 # QR コードの生成（本体）とゲームテストでの読み取り
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
