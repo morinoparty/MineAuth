@@ -13,7 +13,6 @@ val addonName = "addon-betonquest"
 
 repositories {
     maven("https://repo.betonquest.org/betonquest/")
-    maven("https://repo.minebench.de/")  // MineDown依存関係用
 }
 
 dependencies {
@@ -26,7 +25,9 @@ dependencies {
     compileOnly(libs.bundles.exposed)
     compileOnly(kotlin("stdlib-jdk8"))
 
-    compileOnly(libs.betonquest)
+    // core の依存には公開リポジトリに無いもの (faststats など) が含まれるため、推移的依存は取り込まない
+    compileOnly(libs.betonquest.core) { isTransitive = false }
+    compileOnly(libs.betonquest.api) { isTransitive = false }
 }
 
 tasks {
@@ -55,7 +56,7 @@ tasks {
         minecraftVersion("1.21.4")
         val plugins = runPaper.downloadPluginsSpec {
 
-            url("https://repo.betonquest.org/betonquest/org/betonquest/betonquest/3.0.0-SNAPSHOT/betonquest-3.0.0-20250818.215240-364-shaded.jar")
+            url("https://repo.betonquest.org/betonquest/org/betonquest/betonquest/3.3.0/betonquest-3.3.0-shaded.jar")
         }
         downloadPlugins {
             downloadPlugins.from(plugins)
