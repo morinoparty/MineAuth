@@ -20,7 +20,9 @@ updates:
       interval: "weekly"
     # 公開日が分からないバージョンは、既定の cooldown (公開から 3 日) で常に除外される。
     # JitPack は公開日を返さないので、自前の fukurou は cooldown の対象から外す
+    # cooldown を書くと既定の 3 日は使われず 0 日になるので、default-days も明記する
     cooldown:
+      default-days: 3
       exclude:
         - "com.github.morinoparty:fukurou"
     groups:
