@@ -120,7 +120,7 @@ ktor-server-test-host = { group = "io.ktor", name = "ktor-server-test-host", ver
 fukurou = { group = "com.github.morinoparty", name = "fukurou", version.ref = "fukurou" }
 
 [plugins]
-run-paper = { id = "xyz.jpenilla.run-paper", version = "3.1.0" }
+run-paper = { id = "xyz.jpenilla.run-paper", version = "3.2.0" }
 resource-factory = { id = "xyz.jpenilla.resource-factory", version = "1.5.0" }
 shadow = { id = "com.gradleup.shadow", version = "9.6.1" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version = "2.5.0" }
