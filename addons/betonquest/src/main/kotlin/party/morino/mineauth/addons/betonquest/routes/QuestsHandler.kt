@@ -39,23 +39,21 @@ class QuestsHandler {
             val betonQuest = BetonQuest.getInstance()
 
             // UUIDからProfileを取得
-            val profile = betonQuest.profileProvider.getProfile(player.uniqueId)
+            val profile = betonQuest.betonQuestApi.profiles().getProfile(player.uniqueId)
 
-            // PlayerDataを取得（タグ・ポイント・ジャーナル用）
-            val playerData = betonQuest.playerDataStorage.getOffline(profile)
+            // PlayerDataを取得（タグ・ポイント・ジャーナル用）。オフラインプレイヤーはDBから読み込まれる
+            val playerData = betonQuest.playerDataStorage.get(profile)
 
             // タグ一覧を取得
-            val tags = playerData.tags.toList()
+            val tags = playerData.tags().get().toList()
 
             // ポイント一覧を取得（カテゴリ名 -> ポイント数）
-            val points = playerData.points.associate { point ->
-                point.category to point.count
-            }
+            val points = playerData.points().get().toMap()
 
             // ジャーナルエントリを取得
             val journal = playerData.entries.map { pointer ->
                 JournalEntryData(
-                    pointer = pointer.pointer().toString(),
+                    pointer = pointer.pointer().full,
                     timestamp = pointer.timestamp()
                 )
             }
@@ -81,7 +79,7 @@ class QuestsHandler {
      *
      * rawObjectivesはログイン時にDBからロードされた初期データであり、
      * プレイ中のObjective進捗変更はObjectiveインスタンスの
-     * ObjectiveDataに保持されるため、ライブデータの取得が必要
+     * ObjectiveServiceに保持されるため、ライブデータの取得が必要
      *
      * @param betonQuest BetonQuestインスタンス
      * @param profile プレイヤーのProfile
@@ -99,9 +97,9 @@ class QuestsHandler {
             val isOnline = Bukkit.getPlayer(player.uniqueId) != null
             if (isOnline) {
                 // オンライン: Objectiveインスタンスから最新データを取得
-                val activeObjectives = betonQuest.questTypeApi.getPlayerObjectives(profile)
+                val activeObjectives = betonQuest.betonQuestApi.objectives().manager().getForProfile(profile)
                 activeObjectives.associate { objective ->
-                    objective.label.orEmpty() to objective.getData(profile).orEmpty()
+                    objective.objectiveID.full to objective.service.data[profile].orEmpty()
                 }
             } else {
                 // オフライン: DBスナップショットを使用

@@ -14,7 +14,7 @@ A complete example addon implementation is available in the MineAuth repository:
 This addon provides HTTP endpoints for QuickShop-Hikari shop data (namespace: `quickshop`):
 
 <Callout type="warn">
-The addon is compiled against the QuickShop-Hikari **6.3.0.0** API, which made `Shop` generic and replaced the `ShopType` enum with `IShopType`. Run it with QuickShop-Hikari 6.3.0.0 or later; older 6.2.x servers will fail at runtime with `NoSuchMethodError`.
+The addon is compiled against the QuickShop-Hikari **6.3.0.6** API. QuickShop-Hikari 6.3.0.0 made `Shop` generic and replaced the `ShopType` enum with `IShopType`. Run it with QuickShop-Hikari 6.3.0.0 or later; older 6.2.x servers will fail at runtime with `NoSuchMethodError`.
 </Callout>
 
 | File | Description |
@@ -353,6 +353,10 @@ The stats endpoint uses `@PlayerParam` with the default `SELF_OR_SERVICE` policy
 ## BetonQuest Addon
 
 Provides HTTP endpoints for BetonQuest quest data (namespace: `betonquest`):
+
+<Callout type="warn">
+The addon is compiled against BetonQuest **3.3.0** and reads player data through its 3.x API. Run it with BetonQuest 3.3.0 or later; the 3.0.0 development builds that earlier versions of the addon targeted will fail at runtime with `NoSuchMethodError`.
+</Callout>
 
 **[morinoparty/MineAuth/addons/betonquest](https://github.com/morinoparty/MineAuth/tree/master/addons/betonquest)**
 
