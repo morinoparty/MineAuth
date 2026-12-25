@@ -1,6 +1,6 @@
 [versions]
 webauthn4j = "0.32.1.RELEASE"
-arrow = "2.3.0.1"
+arrow = "2.4.0"
 paper = "26.3.build.277-stable"
 mccoroutine = "2.23.0"
 cloud = "2.2.0-SNAPSHOT"
