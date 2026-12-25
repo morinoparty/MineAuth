@@ -108,7 +108,7 @@ zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" 
 packetevents-spigot = { group = "com.github.retrooper", name = "packetevents-spigot", version.ref = "packetevents" }
 betonquest = { group = "org.betonquest", name = "betonquest", version = "3.0.0-20250818.215240-364" }
 griefprevention = { group = "com.github.TechFortress", name = "GriefPrevention", version = "18.0.0" }
-votingplugin = { group = "com.bencodez", name = "votingplugin", version = "7.1" }
+votingplugin = { group = "com.bencodez", name = "votingplugin", version = "7.1.1" }
 
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
 junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junit" }
