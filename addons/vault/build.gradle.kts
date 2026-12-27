@@ -24,6 +24,14 @@ dependencies {
     compileOnly(kotlin("stdlib-jdk8"))
 
     compileOnly(libs.vault.api)
+
+    testImplementation(project(":api"))
+    testImplementation(libs.paper.api)
+    testImplementation(libs.vault.api)
+    testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.bundles.coroutines)
+    testImplementation(libs.bundles.junit.jupiter)
+    testImplementation(libs.mockk)
 }
 
 tasks {

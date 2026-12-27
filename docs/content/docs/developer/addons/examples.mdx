@@ -164,6 +164,19 @@ The balance endpoint uses `@PlayerParam` with the default `SELF_OR_SERVICE` poli
 - Users: `GET /balance/me` to check own balance
 - Service accounts: `GET /balance/Notch` or `GET /balance/<uuid>` to check any player's balance
 
+### Transfer Notification
+
+After a successful `POST /send`, the recipient receives an in-game message if they are online. Offline recipients are not notified later.
+
+### Configuration
+
+`plugins/MineAuth-addon-vault/config.json` (missing keys use the defaults):
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `maxTransferAmount` | `1000000000.0` | Maximum amount of a single transfer |
+| `receivedMessage` | `<green><sender>さんから<amount>受け取りました！` | [MiniMessage](https://docs.advntr.dev/minimessage/format.html) text shown to the recipient. `<sender>` is the sender's name and `<amount>` is the amount formatted by the economy plugin |
+
 ## GriefPrevention Addon
 
 Provides HTTP endpoints for GriefPrevention claim data and claim block purchasing (namespace: `griefprevention`):

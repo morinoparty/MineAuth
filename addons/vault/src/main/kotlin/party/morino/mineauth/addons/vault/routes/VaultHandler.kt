@@ -1,6 +1,8 @@
 package party.morino.mineauth.addons.vault.routes
 
 import kotlinx.serialization.Serializable
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
 import net.milkbowl.vault.economy.Economy
 import org.bukkit.OfflinePlayer
 import org.koin.core.component.KoinComponent
@@ -98,6 +100,7 @@ class VaultHandler : KoinComponent {
 
         // 送金処理を実行
         executeTransfer(player, target, amount)
+        notifyRecipient(player, target, amount)
 
         val newBalance = economy.getBalance(player)
         val targetName = target.name ?: target.uniqueId.toString()
@@ -158,7 +161,7 @@ class VaultHandler : KoinComponent {
         val withdrawResult = economy.withdrawPlayer(sender, amount)
         if (!withdrawResult.transactionSuccess()) {
             logger.warning(
-                "Withdraw failed for ${sender.uniqueId}: ${withdrawResult.errorMessage}"
+                "Withdraw failed for ${sender.toLogName()}: ${withdrawResult.errorMessage}"
             )
             throw HttpError(HttpStatus.INTERNAL_SERVER_ERROR, "Transaction failed")
         }
@@ -168,7 +171,7 @@ class VaultHandler : KoinComponent {
         if (!depositResult.transactionSuccess()) {
             // 入金失敗時は返金を試みる
             logger.severe(
-                "Deposit failed for ${target.uniqueId} after successful withdraw from ${sender.uniqueId}. " +
+                "Deposit failed for ${target.toLogName()} after successful withdraw from ${sender.toLogName()}. " +
                     "Amount: $amount. Error: ${depositResult.errorMessage}"
             )
 
@@ -176,18 +179,47 @@ class VaultHandler : KoinComponent {
             if (!refundResult.transactionSuccess()) {
                 // 返金も失敗した場合は重大エラーとしてログに記録
                 logger.severe(
-                    "CRITICAL: Refund failed for ${sender.uniqueId}. " +
+                    "CRITICAL: Refund failed for ${sender.toLogName()}. " +
                         "Amount: $amount. Manual intervention required!"
                 )
             } else {
-                logger.info("Refund successful for ${sender.uniqueId}. Amount: $amount")
+                logger.info("Refund successful for ${sender.toLogName()}. Amount: $amount")
             }
 
             throw HttpError(HttpStatus.INTERNAL_SERVER_ERROR, "Transaction failed")
         }
 
         logger.info(
-            "Transfer successful: ${sender.uniqueId} -> ${target.uniqueId}, Amount: $amount"
+            "Transfer successful: ${sender.toLogName()} -> ${target.toLogName()}, Amount: $amount"
         )
     }
+
+    /**
+     * 送金を受け取ったプレイヤーにゲーム内メッセージで通知する
+     * オフラインの場合は何もしない
+     */
+    private fun notifyRecipient(sender: OfflinePlayer, target: OfflinePlayer, amount: Double) {
+        val recipient = target.player ?: return
+
+        // 送金は完了しているため、通知の失敗でリクエストをエラーにしない（再送による二重送金を防ぐ）
+        runCatching {
+            recipient.sendRichMessage(
+                config.receivedMessage,
+                Placeholder.unparsed("sender", sender.name ?: sender.uniqueId.toString()),
+                // 経済プラグインによっては金額の書式に§の装飾コードが含まれる
+                Placeholder.component(
+                    "amount",
+                    LegacyComponentSerializer.legacySection().deserialize(economy.format(amount))
+                )
+            )
+        }.onFailure { e ->
+            logger.warning("Failed to notify ${target.toLogName()} of a received transfer: ${e.message}")
+        }
+    }
+
+    /**
+     * ログ出力用に「プレイヤー名(UUID)」の形式へ変換する
+     * サーバーに参加したことがないなどで名前が不明な場合は unknown とする
+     */
+    private fun OfflinePlayer.toLogName(): String = "${name ?: "unknown"}($uniqueId)"
 }
