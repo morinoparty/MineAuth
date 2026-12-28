@@ -11,8 +11,7 @@ data class GriefPreventionConfig(
     // 一度に購入できるクレームブロックの上限
     val maxPurchaseBlocks: Int = 100_000,
     // クレームブロック1個あたりの購入単価。
-    // GriefPrevention 18.0.0 で経済機能（config_economy_claimBlocksPurchaseCost）が
-    // 本体から削除されたため、アドオン側で単価を保持する。
+    // GriefPrevention 本体の設定（GriefPrevention.Economy.ClaimBlocksPurchaseCost）は参照しない。
     // 0 以下の場合はクレームブロック購入を無効として扱う。
     val claimBlockCost: Double = 0.0,
     // 周辺クレーム検索（GET /claims/nearby）で指定できる半径の上限（ブロック）。

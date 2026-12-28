@@ -108,7 +108,8 @@ zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" 
 packetevents-spigot = { group = "com.github.retrooper", name = "packetevents-spigot", version.ref = "packetevents" }
 betonquest-core = { group = "org.betonquest.betonquest", name = "core", version.ref = "betonquest" }
 betonquest-api = { group = "org.betonquest.betonquest", name = "api", version.ref = "betonquest" }
-griefprevention = { group = "com.github.TechFortress", name = "GriefPrevention", version = "18.0.0" }
+# 17.0.0 と 18.0.0 はタグだけで配布されていない。本番と同じ、リリース済みの 16.18.x を指定する
+griefprevention = { group = "com.github.GriefPrevention", name = "GriefPrevention", version = "16.18.8" }
 votingplugin = { group = "com.bencodez", name = "votingplugin", version = "7.1.1" }
 
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
