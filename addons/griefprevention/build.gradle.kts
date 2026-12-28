@@ -26,7 +26,14 @@ dependencies {
     compileOnly(libs.griefprevention)
     compileOnly(libs.vault.api)
 
+    testImplementation(project(":api"))
+    testImplementation(libs.paper.api)
+    testImplementation(libs.griefprevention)
+    testImplementation(libs.vault.api)
+    testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.bundles.coroutines)
     testImplementation(libs.bundles.junit.jupiter)
+    testImplementation(libs.mockk)
     testImplementation(kotlin("test"))
 }
 
@@ -53,7 +60,14 @@ tasks {
         exclude("META-INF/maven/**", "META-INF/versions/*/module-info.class", "module-info.class")
     }
     runServer {
-        minecraftVersion("1.21.8")
+        // GriefPrevention 16.18.8 は api-version 26.3 を要求する
+        minecraftVersion("26.3")
+        val plugins = runPaper.downloadPluginsSpec {
+            modrinth("griefprevention", "16.18.8")
+        }
+        downloadPlugins {
+            downloadPlugins.from(plugins)
+        }
     }
 }
 

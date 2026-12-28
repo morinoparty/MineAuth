@@ -181,6 +181,10 @@ After a successful `POST /send`, the recipient receives an in-game message if th
 
 Provides HTTP endpoints for GriefPrevention claim data and claim block purchasing (namespace: `griefprevention`):
 
+<Callout type="warn">
+The addon is compiled against GriefPrevention **16.18.8**, the latest published release, and supports GriefPrevention 16.18.x. In MineAuth 1.1.5 and earlier, `GET /claims/nearby` fails on 16.18.x with `NoSuchMethodError` because it used a method that only exists in the unreleased GriefPrevention 18.0.0 tag.
+</Callout>
+
 **[morinoparty/MineAuth/addons/griefprevention](https://github.com/morinoparty/MineAuth/tree/master/addons/griefprevention)**
 
 | File | Description |

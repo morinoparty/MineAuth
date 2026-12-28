@@ -13,6 +13,7 @@ import org.koin.core.component.inject
 import party.morino.mineauth.addons.griefprevention.config.GriefPreventionConfig
 import party.morino.mineauth.addons.griefprevention.data.*
 import party.morino.mineauth.addons.griefprevention.utils.ClaimDistance
+import party.morino.mineauth.addons.griefprevention.utils.claimsInChunksTouching
 import party.morino.mineauth.addons.griefprevention.utils.coroutines.minecraft
 import party.morino.mineauth.api.CallerType
 import party.morino.mineauth.api.annotations.Authenticated
@@ -105,7 +106,7 @@ class ClaimHandler : KoinComponent {
                 floor(x - radius).toInt(), floor(y - radius).toInt(), floor(z - radius).toInt(),
                 ceil(x + radius).toInt(), ceil(y + radius).toInt(), ceil(z + radius).toInt(),
             )
-            val candidates = dataStore.getChunkClaims(world, searchBox)
+            val candidates = dataStore.claimsInChunksTouching(world, searchBox)
 
             // 実際の距離で絞り込み、近い順に並べる（精密な絞り込み）
             val claims = candidates
@@ -130,7 +131,7 @@ class ClaimHandler : KoinComponent {
      *
      * Vault Economyと連携し、プレイヤーの所持金からクレームブロックを購入する。
      * アドオン設定（GriefPreventionConfig.claimBlockCost）で設定された単価を使用する。
-     * GriefPrevention 18.0.0 で本体の経済機能が削除されたため、単価はアドオン側で管理する。
+     * GriefPrevention 本体の経済設定（GriefPrevention.Economy）は使わず、単価はアドオン側で管理する。
      *
      * @param caller 認証済みプレイヤー
      * @param request 購入リクエスト
