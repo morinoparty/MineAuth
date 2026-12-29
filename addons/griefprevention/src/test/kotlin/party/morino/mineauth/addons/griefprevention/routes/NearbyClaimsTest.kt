@@ -29,7 +29,10 @@ import kotlin.test.assertEquals
  * クレームは実際のGriefPreventionと同じく、触れているすべてのチャンクに登録する
  */
 class NearbyClaimsTest {
-    private val overworld = mockk<World> { every { name } returns "world" }
+    private val overworld = mockk<World> {
+        every { name } returns "world"
+        every { maxHeight } returns 320
+    }
     private val nether = mockk<World> { every { name } returns "world_nether" }
     private val chunkIndex = mutableMapOf<Pair<Int, Int>, MutableList<Claim>>()
     private val dataStore = mockk<DataStore> {
@@ -79,8 +82,8 @@ class NearbyClaimsTest {
     }
 
     /** 半径10で検索し、見つかったクレームのIDと距離を返す */
-    private fun search(x: Double, z: Double) = runBlocking {
-        ClaimHandler().getNearbyClaims("world", x, 64.0, z, 10).claims.map { it.claim.claimId to it.distance }
+    private fun search(x: Double, z: Double, y: Double = 64.0) = runBlocking {
+        ClaimHandler().getNearbyClaims("world", x, y, z, 10).claims.map { it.claim.claimId to it.distance }
     }
 
     @Test
@@ -111,5 +114,23 @@ class NearbyClaimsTest {
         addClaim(2, x = 0..5, z = 0..5, stored = false)
 
         assertEquals(emptyList(), search(0.0, 0.0))
+    }
+
+    @Test
+    @DisplayName("Treats a claim as reaching the world height, not the stored upper corner")
+    fun extendsClaimToWorldHeight() {
+        addClaim(1, x = 0..5, z = 0..5) // 保存されている上側の角のYは100
+
+        assertEquals(listOf(1L to 0.0), search(3.0, 3.0, y = 200.0)) // クレームの内部
+        assertEquals(listOf(1L to 4.0), search(9.0, 3.0, y = 200.0)) // クレームの隣は水平距離だけになる
+    }
+
+    @Test
+    @DisplayName("Measures the distance to the lower bound when below the claim")
+    fun measuresDistanceBelowLowerBound() {
+        addClaim(1, x = 0..5, z = 0..5) // 下側の角のYは0
+
+        assertEquals(listOf(1L to 4.0), search(3.0, 3.0, y = -4.0))
+        assertEquals(emptyList(), search(3.0, 3.0, y = -11.0))
     }
 }

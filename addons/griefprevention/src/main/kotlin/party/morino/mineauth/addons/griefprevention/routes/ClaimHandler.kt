@@ -69,7 +69,8 @@ class ClaimHandler : KoinComponent {
      * GET /claims/nearby?world=&x=&y=&z=&radius=
      *
      * 検索座標を中心とした半径radiusの球に触れるトップレベルのクレームを、距離の昇順で返す。
-     * 距離は座標からクレーム境界（直方体）までの最短距離で、座標がクレーム内部なら0となる。
+     * 距離は座標からクレームの保護範囲（直方体）までの最短距離で、座標がクレーム内部なら0となる。
+     * 保護範囲の高さは、クレームの下端からワールドの最大高度まで。
      * サブディビジョン（子クレーム）はGriefPreventionのチャンク索引に含まれないため対象外。
      *
      * @param worldName 検索するワールド名
@@ -212,15 +213,17 @@ class ClaimHandler : KoinComponent {
     // ========================================
 
     /**
-     * 座標からこのクレームの境界までの最短距離を求める
+     * 座標からこのクレームの保護範囲までの最短距離を求める
+     *
+     * greaterBoundaryCorner のYは作成時にクリックした高さで、保護範囲の上端ではない。
+     * GriefPrevention の Claim#contains と同じく BoundingBox(Claim) を使い、上端をワールドの最大高度とする。
      */
     private fun Claim.distanceFrom(x: Double, y: Double, z: Double): Double {
-        val lesser = this.lesserBoundaryCorner
-        val greater = this.greaterBoundaryCorner
+        val bounds = BoundingBox(this)
         return ClaimDistance.distanceToBox(
             x, y, z,
-            lesser.blockX, lesser.blockY, lesser.blockZ,
-            greater.blockX, greater.blockY, greater.blockZ,
+            bounds.minX, bounds.minY, bounds.minZ,
+            bounds.maxX, bounds.maxY, bounds.maxZ,
         )
     }
 
