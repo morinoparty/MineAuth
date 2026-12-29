@@ -203,7 +203,9 @@ The addon is compiled against GriefPrevention **16.18.8**, the latest published 
 
 ### Searching Claims Around a Coordinate
 
-`GET /claims/nearby` returns every top-level claim that touches a sphere of the given radius around a point, ordered by distance. The distance is measured from the point to the nearest face of the claim's bounding box, so a point that lies inside a claim reports a distance of `0`. Subdivisions (child claims) are not indexed by GriefPrevention's chunk map and are therefore not returned. The endpoint accepts both user tokens and service tokens.
+`GET /claims/nearby` returns every top-level claim that touches a sphere of the given radius around a point, ordered by distance. The distance is measured from the point to the nearest face of the protected area, which spans from the Y of `lesserCorner` up to the world's maximum height, so a point that lies inside a claim reports a distance of `0`. Subdivisions (child claims) are not indexed by GriefPrevention's chunk map and are therefore not returned. The endpoint accepts both user tokens and service tokens.
+
+The `y` of `greaterCorner` is the height GriefPrevention stored for that corner, not the top of the protected area. In MineAuth 1.1.6 and earlier, the distance was measured to that stored height, so a point above it could be reported as outside the claim.
 
 All query parameters are required.
 
@@ -211,7 +213,7 @@ All query parameters are required.
 |-----------|------|-------------|
 | `world` | string | World name. An unknown world returns `404 Not Found`. |
 | `x` | number | X coordinate of the search center. Decimals are accepted. |
-| `y` | number | Y coordinate of the search center. The Y range of a claim usually spans from its lowest block to the world height, so `y` rarely affects the result but is honoured for cuboid claims. |
+| `y` | number | Y coordinate of the search center. It only affects the distance when the point is below the claim's lower bound or above the world's maximum height. |
 | `z` | number | Z coordinate of the search center. Decimals are accepted. |
 | `radius` | int | Search radius in blocks. Must be between `1` and `maxNearbyRadius` (default `256`) from the addon's `config.json`; other values return `400 Bad Request`. |
 
