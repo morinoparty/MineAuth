@@ -46,13 +46,18 @@ updates:
     directory: "/docs"
     schedule:
       interval: "weekly"
+    # lockfile を変える PR が同時に並ばないよう、minor / patch は 1 つの PR にまとめる。major は個別の PR のまま
     groups:
-      tanstack:
+      npm-minor-patch:
         patterns:
-          - "@tanstack/*"
-      fumadocs:
-        patterns:
-          - "fumadocs-*"
+          - "*"
+        exclude-patterns:
+          - "vite"
+          - "vite-plus"
+          - "@voidzero-dev/vite-plus-*"
+        update-types:
+          - "minor"
+          - "patch"
       vite-plus:
         patterns:
           - "vite"
